@@ -77,7 +77,6 @@
         creates: "{{ qcow2 }}"
       async: 5400
       poll: 30
-      no_log: true
       when: not (skip_build | default(false) | bool)
 
     - name: Verify the qcow2 checksum
