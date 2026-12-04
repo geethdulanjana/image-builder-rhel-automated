@@ -45,10 +45,12 @@ render() {
     --rawfile sh   "$DIR/files/ds-activate.sh" \
     --rawfile unit "$DIR/files/ds-activate.service" \
     --arg key "${TMPADMIN_SSH_KEY:-}" --arg pw "${TMPADMIN_PW_HASH:-}" '
-    .customizations.files |= map(
-      if   .data == "__DS_ACTIVATE_SH__"      then .data = $sh
-      elif .data == "__DS_ACTIVATE_SERVICE__" then .data = $unit
-      else . end)
+    (if .customizations.files then
+       .customizations.files |= map(
+         if   .data == "__DS_ACTIVATE_SH__"      then .data = $sh
+         elif .data == "__DS_ACTIVATE_SERVICE__" then .data = $unit
+         else . end)
+     else . end)
     | if $key == "" then del(.customizations.users)
       else .customizations.users[0].ssh_key = $key
          | (if $pw == "" then del(.customizations.users[0].password)
@@ -64,7 +66,8 @@ cmd_render() {
 cmd_build() {
   local tpl=${1:?usage: $0 build <request.json> [outdir]} out=${2:-./output}
   mkdir -p "$out"
-  local req; req=$(mktemp); trap 'rm -f "$req"' EXIT
+  REQ_FILE=$(mktemp); trap 'rm -f "${REQ_FILE:-}"' EXIT
+  local req=$REQ_FILE
   render "$tpl" > "$req"
 
   local id; id=$(api POST /compose --data @"$req" | jq -r .id)
