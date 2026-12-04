@@ -42,3 +42,7 @@ output "tat_command_id" {
 output "rh_token_secret_name" {
   value = tencentcloud_ssm_secret.rh_offline_token.secret_name
 }
+
+output "tmpadmin_pw_secret_name" {
+  value = tencentcloud_ssm_secret.tmpadmin_pw_hash.secret_name
+}

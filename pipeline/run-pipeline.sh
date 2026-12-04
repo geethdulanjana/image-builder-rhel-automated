@@ -36,6 +36,19 @@ RH_OFFLINE_TOKEN=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" \
 [[ ${#RH_OFFLINE_TOKEN} -gt 100 ]] || { echo "token from SSM is empty or too short" >&2; exit 1; }
 export RH_OFFLINE_TOKEN
 
+# Optional tmpadmin password hash (enables sudo on test images). Never printed.
+if [[ -n ${TMPADMIN_PW_SECRET:-} ]]; then
+  TMPADMIN_PW_HASH=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" \
+    --SecretName "$TMPADMIN_PW_SECRET" --VersionId v1 2>/dev/null | jq -r '.SecretString // empty' || true)
+  if [[ $TMPADMIN_PW_HASH == '$6$'* ]]; then
+    export TMPADMIN_PW_HASH
+    echo "tmpadmin password: SHA-512 hash loaded from SSM (sudo will work)"
+  else
+    unset TMPADMIN_PW_HASH
+    echo "WARNING: no valid \$6\$ hash in SSM secret $TMPADMIN_PW_SECRET (v1); tmpadmin will have no password, no sudo" >&2
+  fi
+fi
+
 if [[ -n ${TMPADMIN_SSH_KEY:-} ]]; then
   echo "tmpadmin login: key ${TMPADMIN_SSH_KEY:0:20}... (private key in SSM)"
 else

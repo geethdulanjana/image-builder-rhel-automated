@@ -9,3 +9,15 @@ resource "tencentcloud_ssm_secret" "rh_offline_token" {
   recovery_window_in_days = 0
   tags                    = local.common_tags
 }
+# SHA-512 password hash for the temporary tmpadmin user on test images, so sudo
+# works. Terraform creates ONLY the container. Add the value by hand as version v1:
+#   openssl passwd -6          (prompts for the password; output starts with $6$)
+#   console: SSM > secret > add version "v1" with that hash as plain text
+# Store the HASH, never the plain password.
+resource "tencentcloud_ssm_secret" "tmpadmin_pw_hash" {
+  secret_name             = "${local.name_prefix}-tmpadmin-pw-hash"
+  description             = "SHA-512 crypt hash for tmpadmin (test images only). Value set manually (version v1)."
+  is_enabled              = true
+  recovery_window_in_days = 0
+  tags                    = local.common_tags
+}

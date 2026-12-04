@@ -24,6 +24,7 @@ resource "tencentcloud_tat_command" "run_pipeline" {
     export COS_BUCKET='${module.cos_images.bucket_name}'
     export RH_TOKEN_SECRET='${tencentcloud_ssm_secret.rh_offline_token.secret_name}'
     # Public key only (not secret). Private key: SSM secret ${module.ssh_keypair.ssm_secret_name}
+    export TMPADMIN_PW_SECRET='${tencentcloud_ssm_secret.tmpadmin_pw_hash.secret_name}'
     export TMPADMIN_SSH_KEY='${module.ssh_keypair.public_key_openssh}'
     exec "$D/pipeline/run-pipeline.sh" "{{variant}}" "{{dry_run}}" "{{os_type}}" "{{os_version}}"
   EOT
