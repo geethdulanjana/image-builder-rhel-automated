@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stage 2: upload a qcow2 to COS and import it as a Tencent CVM custom image.
-# Runs on the builder CVM. Credentials come from the CAM role (instance metadata)
-# or, if already exported, from TENCENTCLOUD_SECRET_ID/_KEY/_TOKEN. Nothing is
+# Runs on the builder CVM. tccli uses the CAM role (--use-cvm-role); coscli gets
+# temporary role keys from instance metadata. Nothing is
 # written to disk except a 0600 temp coscli config in /dev/shm, removed on exit.
 #
 # Usage:
@@ -41,6 +41,8 @@ log() { echo "$(date +%T)  $*" >&2; }
 need() { command -v "$1" >/dev/null || die "missing tool: $1"; }
 need tccli; need jq; need curl
 
+# coscli has no role flag, so it gets temporary role keys in a 0600 config in
+# /dev/shm. The keys are held in shell variables only (not exported).
 load_creds() {
   if [[ -n ${TENCENTCLOUD_SECRET_ID:-} && -n ${TENCENTCLOUD_SECRET_KEY:-} ]]; then return; fi
   local role json
@@ -49,13 +51,11 @@ load_creds() {
   TENCENTCLOUD_SECRET_ID=$(jq -r .TmpSecretId <<<"$json")
   TENCENTCLOUD_SECRET_KEY=$(jq -r .TmpSecretKey <<<"$json")
   TENCENTCLOUD_TOKEN=$(jq -r .Token <<<"$json")
-  export TENCENTCLOUD_SECRET_ID TENCENTCLOUD_SECRET_KEY TENCENTCLOUD_TOKEN
 }
 
-cvm() { tccli cvm "$1" --region "$REGION" "${@:2}"; }
+cvm() { tccli cvm "$1" --use-cvm-role --region "$REGION" "${@:2}"; }
 
 cmd_check_os() {
-  load_creds
   local out; out=$(cvm DescribeImportImageOs)
   jq . <<<"$out"
   if ! grep -qi "\"$OS_TYPE\"" <<<"$out"; then
@@ -98,7 +98,6 @@ EOF
 cmd_import() {
   local f=${1:?usage: import <file.qcow2>}
   : "${COS_BUCKET:?set COS_BUCKET}"
-  load_creds
   local name url; name=$(default_name "$f"); url=$(cos_url "$f")
   local args=(--Architecture "$ARCH" --OsType "$OS_TYPE" --OsVersion "$OS_VERSION"
               --ImageUrl "$url" --ImageName "$name" --BootMode "$BOOT_MODE"
@@ -116,7 +115,6 @@ cmd_import() {
 
 cmd_wait() {
   local name=${1:?usage: wait <image-name>}
-  load_creds
   local start=$SECONDS state out id
   while :; do
     out=$(cvm DescribeImages --Filters "[{\"Name\":\"image-name\",\"Values\":[\"$name\"]}]")

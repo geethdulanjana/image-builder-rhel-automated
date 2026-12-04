@@ -26,13 +26,9 @@ META=http://metadata.tencentyun.com/latest/meta-data/cam/security-credentials
 [[ $VARIANT == tke || $VARIANT == cvm ]] || { echo "variant must be tke or cvm" >&2; exit 2; }
 [[ $DRY_RUN == 0 || $DRY_RUN == 1 ]] || { echo "dry_run must be 0 or 1" >&2; exit 2; }
 
-role=$(curl -fsS -m 5 "$META/")
-creds=$(curl -fsS -m 5 "$META/$role")
-export TENCENTCLOUD_SECRET_ID=$(jq -r .TmpSecretId <<<"$creds")
-export TENCENTCLOUD_SECRET_KEY=$(jq -r .TmpSecretKey <<<"$creds")
-export TENCENTCLOUD_TOKEN=$(jq -r .Token <<<"$creds")
+curl -fsS -m 5 "$META/" >/dev/null || { echo "no CAM role attached to this CVM" >&2; exit 1; }
 
-RH_OFFLINE_TOKEN=$(tccli ssm GetSecretValue --region "$REGION" \
+RH_OFFLINE_TOKEN=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" \
   --SecretName "$RH_TOKEN_SECRET" --VersionId "$RH_TOKEN_VERSION" | jq -r .SecretString)
 [[ ${#RH_OFFLINE_TOKEN} -gt 100 ]] || { echo "token from SSM is empty or too short" >&2; exit 1; }
 export RH_OFFLINE_TOKEN
