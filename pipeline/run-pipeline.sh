@@ -33,6 +33,12 @@ RH_OFFLINE_TOKEN=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" \
 [[ ${#RH_OFFLINE_TOKEN} -gt 100 ]] || { echo "token from SSM is empty or too short" >&2; exit 1; }
 export RH_OFFLINE_TOKEN
 
+if [[ -n ${TMPADMIN_SSH_KEY:-} ]]; then
+  echo "tmpadmin login: key ${TMPADMIN_SSH_KEY:0:20}... (private key in SSM)"
+else
+  echo "WARNING: TMPADMIN_SSH_KEY not set, image will have no tmpadmin login" >&2
+fi
+
 chmod -R go-w "$DIR"
 sed -i 's/\r$//' "$DIR"/*.sh "$DIR"/files/* 2>/dev/null || true
 chmod +x "$DIR"/*.sh

@@ -23,6 +23,8 @@ resource "tencentcloud_tat_command" "run_pipeline" {
     echo "pipeline commit: $(git -C "$D" rev-parse --short HEAD)"
     export COS_BUCKET='${module.cos_images.bucket_name}'
     export RH_TOKEN_SECRET='${tencentcloud_ssm_secret.rh_offline_token.secret_name}'
+    # Public key only (not secret). Private key: SSM secret ${module.ssh_keypair.ssm_secret_name}
+    export TMPADMIN_SSH_KEY='${module.ssh_keypair.public_key_openssh}'
     exec "$D/pipeline/run-pipeline.sh" "{{variant}}" "{{dry_run}}"
   EOT
 
