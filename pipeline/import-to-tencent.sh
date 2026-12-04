@@ -74,7 +74,7 @@ cmd_upload() {
   local f=${1:?usage: upload <file.qcow2>}
   [[ -f $f ]] || die "file not found: $f"
   : "${COS_BUCKET:?set COS_BUCKET}"
-  need coscli; load_creds
+  need coscli
   if [[ -f $f.sha256 ]]; then
     (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f").sha256") || die "checksum mismatch"
   fi
@@ -82,18 +82,40 @@ cmd_upload() {
   COS_CFG=$(mktemp --suffix=.yaml /dev/shm/coscli.XXXXXX); chmod 600 "$COS_CFG"
   trap 'rm -f "${COS_CFG:-}"' EXIT
   local cfg=$COS_CFG
-  cat >"$cfg" <<EOF
+  # Default: coscli uses the CVM role itself (no keys in the file).
+  # COSCLI_AUTH=keys: temporary role keys, with encryption off (coscli otherwise
+  # treats plain keys as encrypted and the signature fails).
+  local role; role=$(curl -fsS -m 5 "$META/")
+  if [[ ${COSCLI_AUTH:-role} == role ]]; then
+    cat >"$cfg" <<EOF
+cos:
+  base:
+    mode: CvmRole
+    cvmrolename: ${role}
+    protocol: https
+  buckets:
+  - name: ${COS_BUCKET}
+    alias: ${COS_BUCKET}
+    region: ${REGION}
+    endpoint: cos.${REGION}.myqcloud.com
+EOF
+  else
+    load_creds
+    cat >"$cfg" <<EOF
 cos:
   base:
     secretid: ${TENCENTCLOUD_SECRET_ID}
     secretkey: ${TENCENTCLOUD_SECRET_KEY}
     sessiontoken: ${TENCENTCLOUD_TOKEN:-}
     protocol: https
+    disableencryption: "true"
   buckets:
   - name: ${COS_BUCKET}
     alias: ${COS_BUCKET}
+    region: ${REGION}
     endpoint: cos.${REGION}.myqcloud.com
 EOF
+  fi
   log "uploading $f -> cos://$COS_BUCKET/$(cos_key "$f")"
   # coscli writes per-file errors under ./coscli_output; keep that out of the repo.
   install -d -m 0750 /var/log/image-pipeline/coscli
