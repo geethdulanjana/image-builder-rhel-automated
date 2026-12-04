@@ -34,7 +34,7 @@
     TMPADMIN_SSH_KEY: "{{ lookup('ansible.builtin.env', 'TMPADMIN_SSH_KEY') }}"
     REGION: "{{ region }}"
     OS_TYPE: "{{ lookup('ansible.builtin.env', 'OS_TYPE') | default('RedHat', true) }}"
-    OS_VERSION: "{{ v.os_version }}"
+    OS_VERSION: "{{ lookup('ansible.builtin.env', 'OS_VERSION') | default(v.os_version, true) }}"
     BOOT_MODE: "{{ lookup('ansible.builtin.env', 'BOOT_MODE') | default('Legacy BIOS', true) }}"
     DRY_RUN: "{{ dry_run }}"
   tasks:
@@ -71,6 +71,22 @@
         chdir: "{{ pipeline_dir }}"
       changed_when: false
 
+    - name: Check the OS name and version are accepted by Tencent (before the long build)
+      ansible.builtin.command: "./import-to-tencent.sh check-os"
+      args:
+        chdir: "{{ pipeline_dir }}"
+      register: checkos
+      changed_when: false
+      ignore_errors: true
+
+    - name: Show the OS names and versions Tencent accepts
+      ansible.builtin.debug:
+        msg: "{{ checkos.stderr_lines }}"
+
+    - name: Stop if the OS name or version is not accepted
+      ansible.builtin.fail:
+        msg: "Set os_type / os_version to a value listed above and run again."
+      when: checkos.rc != 0
     - name: Build the base image (skipped when the qcow2 already exists)
       ansible.builtin.command: "./build-image.sh build {{ v.request }} {{ output_dir }}"
       args:
@@ -86,16 +102,6 @@
         chdir: "{{ output_dir }}"
       changed_when: false
 
-    - name: Check the OS type is supported by Tencent
-      ansible.builtin.command: "./import-to-tencent.sh check-os"
-      args:
-        chdir: "{{ pipeline_dir }}"
-      register: checkos
-      changed_when: false
-
-    - name: Show the OS versions Tencent offers
-      ansible.builtin.debug:
-        msg: "{{ checkos.stderr_lines }}"
 
     - name: Upload to COS
       ansible.builtin.command: "./import-to-tencent.sh upload {{ qcow2 }}"

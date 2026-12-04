@@ -3,7 +3,8 @@
 # using the builder's CAM role, then runs the Ansible playbook. The token is only
 # held in this process's environment. It is never printed or written to disk.
 #
-#   ./run-pipeline.sh <tke|cvm> [dry_run: 0|1]
+#   ./run-pipeline.sh <tke|cvm> [dry_run: 0|1] [os_type] [os_version]
+#   os_type/os_version: Tencent import OS name/version; "default" keeps the playbook value
 #
 # Settings (environment, with defaults):
 #   COS_BUCKET        rhel-img-pipeline-1452370164
@@ -16,6 +17,8 @@ export PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:$PATH
 
 VARIANT=${1:?usage: $0 <tke|cvm> [dry_run 0|1]}
 DRY_RUN=${2:-0}
+[[ ${3:-default} != default ]] && export OS_TYPE=$3
+[[ ${4:-default} != default ]] && export OS_VERSION=$4
 export COS_BUCKET=${COS_BUCKET:-rhel-img-pipeline-1452370164}
 REGION=${REGION:-ap-singapore}
 RH_TOKEN_SECRET=${RH_TOKEN_SECRET:-rhel-img-pipeline-rh-offline-token}
@@ -45,6 +48,6 @@ chmod +x "$DIR"/*.sh
 
 install -d -m 0750 /var/log/image-pipeline
 LOG=/var/log/image-pipeline/$(date +%Y%m%d-%H%M%S)-$VARIANT.log
-echo "variant=$VARIANT dry_run=$DRY_RUN log=$LOG"
+echo "variant=$VARIANT dry_run=$DRY_RUN os_type=${OS_TYPE:-default} os_version=${OS_VERSION:-default} log=$LOG"
 cd "$DIR/ansible"
 ansible-playbook -i localhost, site.yml -e "variant=$VARIANT" -e "dry_run=$DRY_RUN" 2>&1 | tee "$LOG"

@@ -57,15 +57,23 @@ cvm() { tccli cvm "$1" --use-cvm-role --region "$REGION" "${@:2}"; }
 
 cmd_check_os() {
   local out; out=$(cvm DescribeImportImageOs)
-  jq . <<<"$out"
-  if ! grep -qi "\"$OS_TYPE\"" <<<"$out"; then
-    die "OS_TYPE '$OS_TYPE' not in the supported list above. Set OS_TYPE to a listed value."
+  # Print every OS name Tencent accepts for import, with its versions.
+  {
+    echo "Supported OS list (ImportOsListSupported):"
+    jq -c '.ImportOsListSupported // {}' <<<"$out"
+    echo "OS name -> versions (ImportOsVersionSet):"
+    jq -r '.ImportOsVersionSet[]? | "  \(.OsName): \((.OsVersions // []) | join(", "))"' <<<"$out"
+  } >&2
+  local versions
+  versions=$(jq -r --arg os "$OS_TYPE" '.ImportOsVersionSet[]? | select(.OsName == $os) | .OsVersions[]?' <<<"$out")
+  if [[ -z $versions ]]; then
+    die "OS_TYPE '$OS_TYPE' is not an import OS name. Set OS_TYPE to one of the names above (exact spelling)."
   fi
-  log "OS_TYPE '$OS_TYPE' is listed. Versions offered:"
-  jq -r --arg os "$OS_TYPE" '.. | objects | select(.OsName? == $os) | .OsVersions[]?.OsVersion? // empty' <<<"$out" | sort -u >&2 || true
-  log "(using OS_VERSION=$OS_VERSION; if it is not listed, set OS_VERSION to the closest listed value)"
+  if ! grep -qxF "$OS_VERSION" <<<"$versions"; then
+    die "OS_VERSION '$OS_VERSION' is not offered for '$OS_TYPE'. Offered: $(tr '\n' ' ' <<<"$versions")"
+  fi
+  log "OK: OS_TYPE='$OS_TYPE' OS_VERSION='$OS_VERSION' are accepted for import."
 }
-
 cos_key() { echo "$COS_PREFIX/$(basename "$1")"; }
 cos_url() { echo "https://${COS_BUCKET}.cos.${REGION}.myqcloud.com/$(cos_key "$1")"; }
 default_name() { local b; b=$(basename "$1" .qcow2); echo "${IMAGE_NAME:-$b-$(date +%Y%m%d%H%M)}"; }

@@ -9,7 +9,7 @@ resource "tencentcloud_tat_command" "run_pipeline" {
   working_directory  = "/opt/image-pipeline"
   timeout            = 7200
   enable_parameter   = true
-  default_parameters = jsonencode({ variant = "cvm", dry_run = "1" })
+  default_parameters = jsonencode({ variant = "cvm", dry_run = "1", os_type = "default", os_version = "default" })
   content            = <<-EOT
     #!/bin/bash
     set -euo pipefail
@@ -25,7 +25,7 @@ resource "tencentcloud_tat_command" "run_pipeline" {
     export RH_TOKEN_SECRET='${tencentcloud_ssm_secret.rh_offline_token.secret_name}'
     # Public key only (not secret). Private key: SSM secret ${module.ssh_keypair.ssm_secret_name}
     export TMPADMIN_SSH_KEY='${module.ssh_keypair.public_key_openssh}'
-    exec "$D/pipeline/run-pipeline.sh" "{{variant}}" "{{dry_run}}"
+    exec "$D/pipeline/run-pipeline.sh" "{{variant}}" "{{dry_run}}" "{{os_type}}" "{{os_version}}"
   EOT
 
   tags {
