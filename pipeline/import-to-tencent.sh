@@ -78,8 +78,10 @@ cmd_upload() {
   if [[ -f $f.sha256 ]]; then
     (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f").sha256") || die "checksum mismatch"
   fi
-  local cfg; cfg=$(mktemp /dev/shm/coscli.XXXXXX); chmod 600 "$cfg"
-  trap 'rm -f "$cfg"' EXIT
+  # coscli requires the config name to end in .yaml. Global var so the EXIT trap can see it.
+  COS_CFG=$(mktemp --suffix=.yaml /dev/shm/coscli.XXXXXX); chmod 600 "$COS_CFG"
+  trap 'rm -f "${COS_CFG:-}"' EXIT
+  local cfg=$COS_CFG
   cat >"$cfg" <<EOF
 cos:
   base:
