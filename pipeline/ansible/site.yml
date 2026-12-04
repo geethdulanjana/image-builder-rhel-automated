@@ -33,7 +33,7 @@
     COS_BUCKET: "{{ lookup('ansible.builtin.env', 'COS_BUCKET') }}"
     TMPADMIN_SSH_KEY: "{{ lookup('ansible.builtin.env', 'TMPADMIN_SSH_KEY') }}"
     REGION: "{{ region }}"
-    OS_TYPE: "{{ lookup('ansible.builtin.env', 'OS_TYPE') | default('RedHat', true) }}"
+    OS_TYPE: "{{ lookup('ansible.builtin.env', 'OS_TYPE') | default('Redhat', true) }}"
     OS_VERSION: "{{ lookup('ansible.builtin.env', 'OS_VERSION') | default(v.os_version, true) }}"
     BOOT_MODE: "{{ lookup('ansible.builtin.env', 'BOOT_MODE') | default('Legacy BIOS', true) }}"
     DRY_RUN: "{{ dry_run }}"

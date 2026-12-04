@@ -14,7 +14,7 @@
 # Environment (defaults in brackets):
 #   COS_BUCKET   full bucket name incl. appid, e.g. rhel-img-pipeline-1452370164  (required)
 #   REGION       [ap-singapore]     must equal the bucket region
-#   OS_TYPE      [RedHat]           must appear in `check-os` output
+#   OS_TYPE      [Redhat]           must appear in `check-os` output
 #   OS_VERSION   [9]                e.g. 9 or 10
 #   ARCH         [x86_64]
 #   BOOT_MODE    ["Legacy BIOS"]    or UEFI
@@ -26,7 +26,7 @@
 set -euo pipefail
 
 REGION=${REGION:-ap-singapore}
-OS_TYPE=${OS_TYPE:-RedHat}
+OS_TYPE=${OS_TYPE:-Redhat}
 OS_VERSION=${OS_VERSION:-9}
 ARCH=${ARCH:-x86_64}
 BOOT_MODE=${BOOT_MODE:-Legacy BIOS}
@@ -59,13 +59,13 @@ cmd_check_os() {
   local out; out=$(cvm DescribeImportImageOs)
   # Print every OS name Tencent accepts for import, with its versions.
   {
-    echo "Supported OS list (ImportOsListSupported):"
-    jq -c '.ImportOsListSupported // {}' <<<"$out"
-    echo "OS name -> versions (ImportOsVersionSet):"
-    jq -r '.ImportOsVersionSet[]? | "  \(.OsName): \((.OsVersions // []) | join(", "))"' <<<"$out"
+    echo "Supported OS list (ImportImageOsListSupported):"
+    jq -c '.ImportImageOsListSupported // {}' <<<"$out"
+    echo "OS name -> versions (ImportImageOsVersionSet):"
+    jq -r '.ImportImageOsVersionSet[]? | "  \(.OsName): \((.OsVersions // []) | join(", "))"' <<<"$out"
   } >&2
   local versions
-  versions=$(jq -r --arg os "$OS_TYPE" '.ImportOsVersionSet[]? | select(.OsName == $os) | .OsVersions[]?' <<<"$out")
+  versions=$(jq -r --arg os "$OS_TYPE" '.ImportImageOsVersionSet[]? | select(.OsName == $os) | .OsVersions[]?' <<<"$out")
   if [[ -z $versions ]]; then
     die "OS_TYPE '$OS_TYPE' is not an import OS name. Set OS_TYPE to one of the names above (exact spelling)."
   fi
