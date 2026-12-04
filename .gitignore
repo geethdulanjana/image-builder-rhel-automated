@@ -11,4 +11,4 @@ dist/
 .terraform/
 .terraform.lock.hcl
 infra/tfout
-infra/terraform.tfvars
+infra/terraform.tfvarscoscli_output/

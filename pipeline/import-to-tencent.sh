@@ -95,7 +95,14 @@ cos:
     endpoint: cos.${REGION}.myqcloud.com
 EOF
   log "uploading $f -> cos://$COS_BUCKET/$(cos_key "$f")"
-  coscli cp "$f" "cos://$COS_BUCKET/$(cos_key "$f")" -c "$cfg"
+  # coscli writes per-file errors under ./coscli_output; keep that out of the repo.
+  install -d -m 0750 /var/log/image-pipeline/coscli
+  if ! (cd /var/log/image-pipeline/coscli && coscli cp "$f" "cos://$COS_BUCKET/$(cos_key "$f")" -c "$cfg"); then
+    echo "---- coscli error detail ----" >&2
+    latest=$(ls -td /var/log/image-pipeline/coscli/coscli_output/* 2>/dev/null | head -1)
+    [[ -n $latest ]] && cat "$latest"/* >&2
+    die "COS upload failed"
+  fi
   log "upload done"
 }
 
