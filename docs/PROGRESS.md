@@ -5,7 +5,7 @@
 | Owner | Geeth Dulanjana (Cloudops) |
 | Last updated | 2026-12-05 |
 | Current focus | RHEL 10.2 regular CVM image (TKE image paused) |
-| Status | Stages 1 and 2 automated and verified. Stage 3 not started. |
+| Status | Stages 1 and 2 automated and verified. Base image v1.0.3 passes Tencent inspection (except accepted SELinux item). Stage 3 not started. |
 
 This document is the running record of the project: what is built, why it was
 built that way, what was tested, and what is still open. Update it at the end
@@ -185,14 +185,14 @@ sequenceDiagram
 
 ## 5. Verification results: RHEL 10.2 base image
 
-Image `img-cxewgwlm` (`rhel10-cvm-cis-l1-v1.0.0-202612050018`), imported by the pipeline,
-tested on a 50 GB CVM.
+First tested on v1.0.0 (`img-cxewgwlm`), re-checked on **v1.0.3** (current base image),
+both imported by the pipeline and tested on a 50 GB CVM.
 
 | Check | Result |
 |---|---|
 | OS / kernel | RHEL 10.2 (Coughlan), `6.12.0-211.74.1.el10_2` |
-| Login | `tmpadmin` with the SSH key from SSM: **works** |
-| cloud-init | Done, ConfigDrive datasource detected, no errors (warnings come from Tencent's metadata) |
+| Login | `tmpadmin` with the SSH key from SSM: **works**. `sudo` with the password from SSM: **works** (v1.0.2+) |
+| cloud-init | Done, no errors. v1.0.3: `DataSourceConfigDrive [local]` from `/etc/cloud/cloud.cfg` (`datasource_list: [ConfigDrive, None]`, `disable_root: true`, `ssh_pwauth: false`). "degraded" only means deprecation warnings from Tencent's metadata. |
 | Kernel arguments | `audit=1 audit_backlog_limit=8192` present (CIS audit requirements) |
 | SELinux | Enforcing |
 | Services | sshd, chronyd, auditd, rsyslog, crond, firewalld all active |
@@ -206,7 +206,7 @@ tested on a 50 GB CVM.
 
 | Item | Result | Decision |
 |---|---|---|
-| CloudinitConfig | `datasource_list` has no ConfigDrive | **Fix (v1.0.3):** the check reads only `/etc/cloud/cloud.cfg` (a `cloud.cfg.d/` file worked for cloud-init in v1.0.2 but not for the check). The build now installs `pipeline/files/cloud.cfg`: RHEL 10 default + `datasource_list: [ ConfigDrive, None ]` + `scripts-user` spelled with a hyphen. Tencent sample values `disable_root: 0` / `ssh_pwauth: 1` not used (fail CIS). |
+| CloudinitConfig | **Passes in v1.0.3.** Earlier: `datasource_list` has no ConfigDrive | **Fixed (v1.0.3):** the check reads only `/etc/cloud/cloud.cfg` (a `cloud.cfg.d/` file worked for cloud-init in v1.0.2 but not for the check). The build now installs `pipeline/files/cloud.cfg`: RHEL 10 default + `datasource_list: [ ConfigDrive, None ]` + `scripts-user` spelled with a hyphen. Tencent sample values `disable_root: 0` / `ssh_pwauth: 1` not used (fail CIS). |
 | Selinux | Enabled | **Keep enabled.** CIS requires it; the image boots fine. Accepted exception, do not use auto-repair. |
 | SupportBareMachine | Unsupported | Ignore. Only for bare-metal instances. |
 | Grub, Virtio, Fstab, OnlineResizeFS, CloudInit, Network, TimeSync | Normal | None |
@@ -243,7 +243,7 @@ tested on a 50 GB CVM.
 
 ## 8. Next steps
 
-1. Build and import **v1.0.3** (full `cloud.cfg` with ConfigDrive). Confirm CloudinitConfig passes in the console. `sudo` for `tmpadmin` confirmed working in v1.0.2. Confirm the Tencent
+1. ~~Build and import v1.0.3~~ Done: CloudinitConfig passes, cloud-init, SSH and `sudo` verified. Confirm the Tencent
    CloudinitConfig inspection passes. If the Red Hat API blocks the `files` entry, move it to Stage 3.
 2. Design Stage 3: temp CVM launched from the base image, root-level steps via cloud-init or TAT,
    disk growth, placeholders for agents and users.
@@ -258,3 +258,4 @@ tested on a 50 GB CVM.
 | 2026-12-05 | `tmpadmin` password hash from SSM (sudo on test images). Image version raised to v1.0.2. |
 | 2026-12-05 | v1.0.2 verified: `05_tencent.cfg` present, merged `datasource_list` = ConfigDrive, `sudo` works. Tencent check still flagged it (reads `cloud.cfg` only). v1.0.3 installs a full `cloud.cfg`. |
 | 2026-12-05 | v1.0.3 build blocked by Akamai (full `cloud.cfg` in plain text). Render now base64-encodes all file bodies. |
+| 2026-12-05 | v1.0.3 verified: Tencent CloudinitConfig passes, `cloud.cfg` installed as designed, cloud-init uses ConfigDrive in local mode, SSH key login and `sudo` work. |
