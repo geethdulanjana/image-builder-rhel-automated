@@ -137,7 +137,14 @@ cmd_import() {
               --LicenseType "$LICENSE_TYPE")
   if [[ $DRY_RUN == 1 ]]; then
     log "ImportImage DRY RUN: $name"
-    cvm ImportImage "${args[@]}" --DryRun true || true
+    local out rc=0
+    out=$(cvm ImportImage "${args[@]}" --DryRun true 2>&1) || rc=$?
+    echo "$out"
+    if [[ $rc -eq 0 ]] || grep -q 'DryRunOperation' <<<"$out"; then
+      log "DRY RUN PASSED"
+    else
+      die "DRY RUN FAILED (see response above)"
+    fi
     return
   fi
   log "ImportImage: $name  <- $url"

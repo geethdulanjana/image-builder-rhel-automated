@@ -90,7 +90,12 @@
       ansible.builtin.command: "./import-to-tencent.sh check-os"
       args:
         chdir: "{{ pipeline_dir }}"
+      register: checkos
       changed_when: false
+
+    - name: Show the OS versions Tencent offers
+      ansible.builtin.debug:
+        msg: "{{ checkos.stderr_lines }}"
 
     - name: Upload to COS
       ansible.builtin.command: "./import-to-tencent.sh upload {{ qcow2 }}"
@@ -104,6 +109,10 @@
         chdir: "{{ pipeline_dir }}"
       register: imp
       changed_when: dry_run != "1"
+
+    - name: Show the ImportImage response
+      ansible.builtin.debug:
+        msg: "{{ imp.stdout_lines + imp.stderr_lines }}"
 
     - name: Wait until the image is usable
       ansible.builtin.command: "./import-to-tencent.sh wait {{ lookup('ansible.builtin.file', qcow2 + '.imagename') | trim }}"
