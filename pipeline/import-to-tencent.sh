@@ -23,6 +23,7 @@
 #   IMAGE_NAME   [<file>-<timestamp>]  Tencent image name
 #   DRY_RUN      [0]                1 = ImportImage --DryRun only, no real import
 #   WAIT_TIMEOUT [7200] seconds
+#   PRESIGN_SECONDS [21600]  validity of the pre-signed COS URL given to ImportImage
 set -euo pipefail
 
 REGION=${REGION:-ap-singapore}
@@ -78,14 +79,8 @@ cos_key() { echo "$COS_PREFIX/$(basename "$1")"; }
 cos_url() { echo "https://${COS_BUCKET}.cos.${REGION}.myqcloud.com/$(cos_key "$1")"; }
 default_name() { local b; b=$(basename "$1" .qcow2); echo "${IMAGE_NAME:-$b-$(date +%Y%m%d%H%M)}"; }
 
-cmd_upload() {
-  local f=${1:?usage: upload <file.qcow2>}
-  [[ -f $f ]] || die "file not found: $f"
-  : "${COS_BUCKET:?set COS_BUCKET}"
-  need coscli
-  if [[ -f $f.sha256 ]]; then
-    (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f").sha256") || die "checksum mismatch"
-  fi
+# Writes a coscli config to $COS_CFG (0600, /dev/shm, removed on exit).
+write_cos_cfg() {
   # coscli requires the config name to end in .yaml. Global var so the EXIT trap can see it.
   COS_CFG=$(mktemp --suffix=.yaml /dev/shm/coscli.XXXXXX); chmod 600 "$COS_CFG"
   trap 'rm -f "${COS_CFG:-}"' EXIT
@@ -124,6 +119,29 @@ cos:
     endpoint: cos.${REGION}.myqcloud.com
 EOF
   fi
+}
+
+# ImportImage cannot read a private bucket from the plain object URL; it needs a
+# pre-signed URL. The signature is never logged.
+cos_presigned_url() {
+  need coscli
+  [[ -n ${COS_CFG:-} && -f $COS_CFG ]] || write_cos_cfg
+  local u
+  u=$(coscli signurl "cos://$COS_BUCKET/$(cos_key "$1")" --time "${PRESIGN_SECONDS:-21600}" -c "$COS_CFG" 2>/dev/null \
+      | grep -o 'https://[^[:space:]]*' | head -1)
+  [[ $u == https://*\?* ]] || die "could not create a pre-signed URL for $(cos_key "$1")"
+  echo "$u"
+}
+cmd_upload() {
+  local f=${1:?usage: upload <file.qcow2>}
+  [[ -f $f ]] || die "file not found: $f"
+  : "${COS_BUCKET:?set COS_BUCKET}"
+  need coscli
+  if [[ -f $f.sha256 ]]; then
+    (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f").sha256") || die "checksum mismatch"
+  fi
+  write_cos_cfg
+  local cfg=$COS_CFG
   log "uploading $f -> cos://$COS_BUCKET/$(cos_key "$f")"
   # coscli writes per-file errors under ./coscli_output; keep that out of the repo.
   install -d -m 0750 /var/log/image-pipeline/coscli
@@ -139,12 +157,12 @@ EOF
 cmd_import() {
   local f=${1:?usage: import <file.qcow2>}
   : "${COS_BUCKET:?set COS_BUCKET}"
-  local name url; name=$(default_name "$f"); url=$(cos_url "$f")
+  local name url; name=$(default_name "$f"); url=$(cos_presigned_url "$f")
   local args=(--Architecture "$ARCH" --OsType "$OS_TYPE" --OsVersion "$OS_VERSION"
               --ImageUrl "$url" --ImageName "$name" --BootMode "$BOOT_MODE"
               --LicenseType "$LICENSE_TYPE")
   if [[ $DRY_RUN == 1 ]]; then
-    log "ImportImage DRY RUN: $name"
+    log "ImportImage DRY RUN: $name  <- ${url%%\?*}?<signature hidden>"
     local out rc=0
     out=$(cvm ImportImage "${args[@]}" --DryRun true 2>&1) || rc=$?
     echo "$out"
@@ -155,7 +173,7 @@ cmd_import() {
     fi
     return
   fi
-  log "ImportImage: $name  <- $url"
+  log "ImportImage: $name  <- ${url%%\?*}?<signature hidden>"
   cvm ImportImage "${args[@]}" | jq .
   echo "$name" >"${f}.imagename"
   log "image name saved to ${f}.imagename"
