@@ -1,29 +1,46 @@
-# Stage 1 and 2 pipeline
+# Pipeline: stages 1 and 2
 
-Runs on the builder CVM. Builds the base qcow2, uploads it to COS, imports it as a
-Tencent custom image and waits until it is usable.
+Runs on the builder CVM. Builds the base qcow2 with Red Hat Image Builder, uploads it
+to COS, imports it as a Tencent custom image and waits until it is usable.
+Design and status: [../docs/PROGRESS.md](../docs/PROGRESS.md).
 
-    cd /opt/image-pipeline/pipeline
-    chmod +x *.sh
-    read -rs RH_OFFLINE_TOKEN; export RH_OFFLINE_TOKEN     # paste token, nothing is stored
-    export COS_BUCKET=rhel-img-pipeline-1452370164
-    cd ansible
-    ansible-playbook site.yml -e variant=tke -e dry_run=1  # first run: ImportImage dry run
-    ansible-playbook site.yml -e variant=tke               # real run
-    ansible-playbook site.yml -e variant=cvm
+| File | Role |
+|---|---|
+| `run-pipeline.sh` | Entry point (used by TAT). Reads the Red Hat token from SSM, runs the playbook. |
+| `ansible/site.yml` | Orchestrates the steps. Variants `cvm` (RHEL 10.2) and `tke` (RHEL 9.8). |
+| `build-image.sh` | Red Hat Image Builder API client. `build-image.ps1` is the Windows equivalent. |
+| `import-to-tencent.sh` | `check-os`, `upload`, `import`, `wait`, `run`. |
+| `request-*.json` | Base image definitions. Bump `image_name` version on every change. |
+| `files/ds-activate.*` | Deep Security first-boot activation (not used in requests yet; kept for Stage 3). |
+| `tat-invoke.sh` | Optional: start the TAT command from a shell and wait for the result. |
 
-Re-run after a failed import without rebuilding (the qcow2 is reused when present).
-Use `-e skip_build=true` to use an existing qcow2 without the token.
+## Normal use: TAT
 
-Plain bash (no Ansible): `./build-image.sh build request-rhel9-tke.json /opt/image-pipeline/images`
-then `./import-to-tencent.sh run /opt/image-pipeline/images/rhel9-tke-cis-l1-v1.0.0.qcow2`.
-## Run through TAT (no shell session)
-One-time: store the Red Hat offline token in SSM (console, or `tccli ssm CreateSecret`),
-secret name `rhel-img-pipeline-rh-offline-token`, version `v1`. Then either run the TAT
-command `<prefix>-run-pipeline` in the console (parameters `variant`, `dry_run`), or:
+TAT console, command `rhel-img-pipeline-shared-run-pipeline`, run on the builder.
+Each run pulls the latest `main` from Git first.
 
-    export COMMAND_ID=<terraform output tat_command_id> INSTANCE_ID=<builder_instance_id>
-    ./tat-invoke.sh tke 1     # dry run
-    ./tat-invoke.sh tke 0     # real run
+| Parameter | Values |
+|---|---|
+| `variant` | `cvm` or `tke` |
+| `dry_run` | `1` = ImportImage dry run, `0` = real import |
+| `os_type`, `os_version` | `default`, or a Tencent import OS name/version |
 
-The full log stays on the builder in /var/log/image-pipeline/. TAT keeps only the last 24 KB of output.
+The full log stays on the builder in `/var/log/image-pipeline/`. TAT keeps only the last 24 KB of output.
+
+From a shell instead of the console:
+
+    export COMMAND_ID=<terraform output tat_command_id> INSTANCE_ID=<terraform output builder_instance_id>
+    ./tat-invoke.sh cvm 1
+
+## Manual run on the builder (as root)
+
+    cd /opt/image-pipeline/repo/pipeline
+    ./run-pipeline.sh cvm 1
+
+Without Ansible:
+
+    ./build-image.sh build request-rhel10-cvm.json /opt/image-pipeline/images
+    COS_BUCKET=rhel-img-pipeline-1452370164 OS_VERSION=10 \
+      ./import-to-tencent.sh run /opt/image-pipeline/images/rhel10-cvm-cis-l1-v1.0.1.qcow2
+
+The build is skipped when the qcow2 for that image name already exists.

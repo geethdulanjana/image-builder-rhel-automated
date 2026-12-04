@@ -67,6 +67,21 @@ flowchart LR
 
 ## 3. What is built
 
+### 3.0 Repository layout
+
+```
+image-builder-rhel-automated/
+├── README.md
+├── docs/PROGRESS.md          this document
+├── infra/                    Terraform: VPC, builder, COS, CAM, SSM, TAT, test CVM
+│   └── scripts/builder-bootstrap.sh
+├── modules/                  Terraform modules used by infra/ (vpc, route-tables, security-group, cvm, cam, cos, ssh-keypair)
+└── pipeline/                 code the builder pulls and runs
+    ├── run-pipeline.sh, build-image.sh, import-to-tencent.sh, tat-invoke.sh, build-image.ps1
+    ├── request-rhel10-cvm.json, request-rhel9-tke.json
+    ├── ansible/site.yml
+    └── files/ds-activate.*   kept for Stage 3
+```
 ### 3.1 Infrastructure (Terraform, `infra/`)
 
 ```mermaid
@@ -238,3 +253,4 @@ tested on a 50 GB CVM.
 | Date | Change |
 |---|---|
 | 2026-12-05 | Infra built (VPC, 2 subnets, builder, COS, CAM, SSM, TAT). Stages 1 and 2 automated through TAT. RHEL 10.2 image `img-cxewgwlm` imported and verified. Tencent inspection reviewed. v1.0.1 request adds ConfigDrive datasource. |
+| 2026-12-05 | Repo cleanup: removed old `image-builder/` and `windows/` copies, stale `.toml` blueprints, unused Ansible inventory/config and unused Terraform modules (clb, NAT, routes, ssm-secret). |
