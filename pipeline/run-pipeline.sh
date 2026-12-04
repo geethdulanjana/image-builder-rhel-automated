@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Entry point for TAT (or a shell). Fetches the Red Hat offline token from SSM
+# using the builder's CAM role, then runs the Ansible playbook. The token is only
+# held in this process's environment. It is never printed or written to disk.
+#
+#   ./run-pipeline.sh <tke|cvm> [dry_run: 0|1]
+#
+# Settings (environment, with defaults):
+#   COS_BUCKET        rhel-img-pipeline-1452370164
+#   RH_TOKEN_SECRET   rhel-img-pipeline-rh-offline-token   (SSM secret name)
+#   RH_TOKEN_VERSION  v1
+#   REGION            ap-singapore
+set -euo pipefail
+export HOME=${HOME:-/root}
+export PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:$PATH
+
+VARIANT=${1:?usage: $0 <tke|cvm> [dry_run 0|1]}
+DRY_RUN=${2:-0}
+export COS_BUCKET=${COS_BUCKET:-rhel-img-pipeline-1452370164}
+REGION=${REGION:-ap-singapore}
+RH_TOKEN_SECRET=${RH_TOKEN_SECRET:-rhel-img-pipeline-rh-offline-token}
+RH_TOKEN_VERSION=${RH_TOKEN_VERSION:-v1}
+DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+META=http://metadata.tencentyun.com/latest/meta-data/cam/security-credentials
+
+[[ $VARIANT == tke || $VARIANT == cvm ]] || { echo "variant must be tke or cvm" >&2; exit 2; }
+[[ $DRY_RUN == 0 || $DRY_RUN == 1 ]] || { echo "dry_run must be 0 or 1" >&2; exit 2; }
+
+role=$(curl -fsS -m 5 "$META/")
+creds=$(curl -fsS -m 5 "$META/$role")
+export TENCENTCLOUD_SECRET_ID=$(jq -r .TmpSecretId <<<"$creds")
+export TENCENTCLOUD_SECRET_KEY=$(jq -r .TmpSecretKey <<<"$creds")
+export TENCENTCLOUD_TOKEN=$(jq -r .Token <<<"$creds")
+
+RH_OFFLINE_TOKEN=$(tccli ssm GetSecretValue --region "$REGION" \
+  --SecretName "$RH_TOKEN_SECRET" --VersionId "$RH_TOKEN_VERSION" | jq -r .SecretString)
+[[ ${#RH_OFFLINE_TOKEN} -gt 100 ]] || { echo "token from SSM is empty or too short" >&2; exit 1; }
+export RH_OFFLINE_TOKEN
+
+chmod -R go-w "$DIR"
+sed -i 's/\r$//' "$DIR"/*.sh "$DIR"/files/* 2>/dev/null || true
+chmod +x "$DIR"/*.sh
+
+install -d -m 0750 /var/log/image-pipeline
+LOG=/var/log/image-pipeline/$(date +%Y%m%d-%H%M%S)-$VARIANT.log
+echo "variant=$VARIANT dry_run=$DRY_RUN log=$LOG"
+cd "$DIR/ansible"
+ansible-playbook -i localhost, site.yml -e "variant=$VARIANT" -e "dry_run=$DRY_RUN" 2>&1 | tee "$LOG"

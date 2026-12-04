@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Stage 2: upload a qcow2 to COS and import it as a Tencent CVM custom image.
+# Runs on the builder CVM. Credentials come from the CAM role (instance metadata)
+# or, if already exported, from TENCENTCLOUD_SECRET_ID/_KEY/_TOKEN. Nothing is
+# written to disk except a 0600 temp coscli config in /dev/shm, removed on exit.
+#
+# Usage:
+#   ./import-to-tencent.sh check-os
+#   ./import-to-tencent.sh upload <file.qcow2>
+#   ./import-to-tencent.sh import <file.qcow2>      # ImportImage (needs upload first)
+#   ./import-to-tencent.sh wait   <image-name>
+#   ./import-to-tencent.sh run    <file.qcow2>      # check-os + upload + import + wait
+#
+# Environment (defaults in brackets):
+#   COS_BUCKET   full bucket name incl. appid, e.g. rhel-img-pipeline-1452370164  (required)
+#   REGION       [ap-singapore]     must equal the bucket region
+#   OS_TYPE      [RedHat]           must appear in `check-os` output
+#   OS_VERSION   [9]                e.g. 9 or 10
+#   ARCH         [x86_64]
+#   BOOT_MODE    ["Legacy BIOS"]    or UEFI
+#   LICENSE_TYPE [BYOL]             or TencentCloud
+#   COS_PREFIX   [images]
+#   IMAGE_NAME   [<file>-<timestamp>]  Tencent image name
+#   DRY_RUN      [0]                1 = ImportImage --DryRun only, no real import
+#   WAIT_TIMEOUT [7200] seconds
+set -euo pipefail
+
+REGION=${REGION:-ap-singapore}
+OS_TYPE=${OS_TYPE:-RedHat}
+OS_VERSION=${OS_VERSION:-9}
+ARCH=${ARCH:-x86_64}
+BOOT_MODE=${BOOT_MODE:-Legacy BIOS}
+LICENSE_TYPE=${LICENSE_TYPE:-BYOL}
+COS_PREFIX=${COS_PREFIX:-images}
+DRY_RUN=${DRY_RUN:-0}
+WAIT_TIMEOUT=${WAIT_TIMEOUT:-7200}
+META=http://metadata.tencentyun.com/latest/meta-data/cam/security-credentials
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+log() { echo "$(date +%T)  $*" >&2; }
+need() { command -v "$1" >/dev/null || die "missing tool: $1"; }
+need tccli; need jq; need curl
+
+load_creds() {
+  if [[ -n ${TENCENTCLOUD_SECRET_ID:-} && -n ${TENCENTCLOUD_SECRET_KEY:-} ]]; then return; fi
+  local role json
+  role=$(curl -fsS -m 5 "$META/") || die "no CAM role on this CVM (metadata unreachable)"
+  json=$(curl -fsS -m 5 "$META/$role") || die "cannot read role credentials"
+  TENCENTCLOUD_SECRET_ID=$(jq -r .TmpSecretId <<<"$json")
+  TENCENTCLOUD_SECRET_KEY=$(jq -r .TmpSecretKey <<<"$json")
+  TENCENTCLOUD_TOKEN=$(jq -r .Token <<<"$json")
+  export TENCENTCLOUD_SECRET_ID TENCENTCLOUD_SECRET_KEY TENCENTCLOUD_TOKEN
+}
+
+cvm() { tccli cvm "$1" --region "$REGION" "${@:2}"; }
+
+cmd_check_os() {
+  load_creds
+  local out; out=$(cvm DescribeImportImageOs)
+  jq . <<<"$out"
+  if ! grep -qi "\"$OS_TYPE\"" <<<"$out"; then
+    die "OS_TYPE '$OS_TYPE' not in the supported list above. Set OS_TYPE to a listed value."
+  fi
+  log "OS_TYPE '$OS_TYPE' is listed."
+}
+
+cos_key() { echo "$COS_PREFIX/$(basename "$1")"; }
+cos_url() { echo "https://${COS_BUCKET}.cos.${REGION}.myqcloud.com/$(cos_key "$1")"; }
+default_name() { local b; b=$(basename "$1" .qcow2); echo "${IMAGE_NAME:-$b-$(date +%Y%m%d%H%M)}"; }
+
+cmd_upload() {
+  local f=${1:?usage: upload <file.qcow2>}
+  [[ -f $f ]] || die "file not found: $f"
+  : "${COS_BUCKET:?set COS_BUCKET}"
+  need coscli; load_creds
+  if [[ -f $f.sha256 ]]; then
+    (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f").sha256") || die "checksum mismatch"
+  fi
+  local cfg; cfg=$(mktemp /dev/shm/coscli.XXXXXX); chmod 600 "$cfg"
+  trap 'rm -f "$cfg"' EXIT
+  cat >"$cfg" <<EOF
+cos:
+  base:
+    secretid: ${TENCENTCLOUD_SECRET_ID}
+    secretkey: ${TENCENTCLOUD_SECRET_KEY}
+    sessiontoken: ${TENCENTCLOUD_TOKEN:-}
+    protocol: https
+  buckets:
+  - name: ${COS_BUCKET}
+    alias: ${COS_BUCKET}
+    endpoint: cos.${REGION}.myqcloud.com
+EOF
+  log "uploading $f -> cos://$COS_BUCKET/$(cos_key "$f")"
+  coscli cp "$f" "cos://$COS_BUCKET/$(cos_key "$f")" -c "$cfg"
+  log "upload done"
+}
+
+cmd_import() {
+  local f=${1:?usage: import <file.qcow2>}
+  : "${COS_BUCKET:?set COS_BUCKET}"
+  load_creds
+  local name url; name=$(default_name "$f"); url=$(cos_url "$f")
+  local args=(--Architecture "$ARCH" --OsType "$OS_TYPE" --OsVersion "$OS_VERSION"
+              --ImageUrl "$url" --ImageName "$name" --BootMode "$BOOT_MODE"
+              --LicenseType "$LICENSE_TYPE")
+  if [[ $DRY_RUN == 1 ]]; then
+    log "ImportImage DRY RUN: $name"
+    cvm ImportImage "${args[@]}" --DryRun true || true
+    return
+  fi
+  log "ImportImage: $name  <- $url"
+  cvm ImportImage "${args[@]}" | jq .
+  echo "$name" >"${f}.imagename"
+  log "image name saved to ${f}.imagename"
+}
+
+cmd_wait() {
+  local name=${1:?usage: wait <image-name>}
+  load_creds
+  local start=$SECONDS state out id
+  while :; do
+    out=$(cvm DescribeImages --Filters "[{\"Name\":\"image-name\",\"Values\":[\"$name\"]}]")
+    state=$(jq -r '.ImageSet[0].ImageState // "NOT_FOUND"' <<<"$out")
+    id=$(jq -r '.ImageSet[0].ImageId // ""' <<<"$out")
+    log "state: $state ${id:+($id)}"
+    case $state in
+      NORMAL) echo "$id"; return 0 ;;
+      IMPORTFAILED|CREATEFAILED) jq '.ImageSet[0]' <<<"$out" >&2; die "import failed" ;;
+    esac
+    (( SECONDS - start > WAIT_TIMEOUT )) && die "timed out after ${WAIT_TIMEOUT}s"
+    sleep 30
+  done
+}
+
+cmd_run() {
+  local f=${1:?usage: run <file.qcow2>}
+  cmd_check_os >/dev/null
+  cmd_upload "$f"
+  cmd_import "$f"
+  [[ $DRY_RUN == 1 ]] && return
+  cmd_wait "$(cat "${f}.imagename")"
+}
+
+case ${1:-} in
+  check-os) cmd_check_os ;;
+  upload)   shift; cmd_upload "$@" ;;
+  import)   shift; cmd_import "$@" ;;
+  wait)     shift; cmd_wait "$@" ;;
+  run)      shift; cmd_run "$@" ;;
+  *) sed -n '2,29p' "$0"; exit 1 ;;
+esac

@@ -1,0 +1,14 @@
+# secrets and generated files: never commit
+windows/token.txt
+**/token.txt
+*.qcow2
+*.qcow2.*
+output/
+dist/
+*.zip
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+infra/tfout
+infra/terraform.tfvars

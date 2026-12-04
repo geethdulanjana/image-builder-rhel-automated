@@ -1,0 +1,122 @@
+---
+# Build a base image with Red Hat Image Builder, upload to COS, import into
+# Tencent CVM, wait until usable. Runs on the builder CVM.
+#
+#   export RH_OFFLINE_TOKEN=...           (never stored in a file)
+#   export COS_BUCKET=rhel-img-pipeline-1452370164
+#   ansible-playbook site.yml -e variant=tke      # RHEL 9.8 TKE
+#   ansible-playbook site.yml -e variant=cvm      # RHEL 10.2 CVM
+#   ansible-playbook site.yml -e variant=tke -e dry_run=1   # ImportImage dry run only
+- name: Build and import base image
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    variant: tke
+    dry_run: "0"
+    pipeline_dir: "{{ playbook_dir }}/.."
+    output_dir: /opt/image-pipeline/images
+    region: ap-singapore
+    variants:
+      tke:
+        request: request-rhel9-tke.json
+        image: rhel9-tke-cis-l1-v1.0.0
+        os_version: "9"
+      cvm:
+        request: request-rhel10-cvm.json
+        image: rhel10-cvm-cis-l1-v1.0.0
+        os_version: "10"
+    v: "{{ variants[variant] }}"
+    qcow2: "{{ output_dir }}/{{ v.image }}.qcow2"
+  environment:
+    RH_OFFLINE_TOKEN: "{{ lookup('ansible.builtin.env', 'RH_OFFLINE_TOKEN') }}"
+    COS_BUCKET: "{{ lookup('ansible.builtin.env', 'COS_BUCKET') }}"
+    REGION: "{{ region }}"
+    OS_TYPE: "{{ lookup('ansible.builtin.env', 'OS_TYPE') | default('RedHat', true) }}"
+    OS_VERSION: "{{ v.os_version }}"
+    BOOT_MODE: "{{ lookup('ansible.builtin.env', 'BOOT_MODE') | default('Legacy BIOS', true) }}"
+    DRY_RUN: "{{ dry_run }}"
+  tasks:
+    - name: Check the variant is known
+      ansible.builtin.assert:
+        that: variant in variants
+        fail_msg: "variant must be one of {{ variants.keys() | list }}"
+
+    - name: Check COS_BUCKET is set
+      ansible.builtin.assert:
+        that: lookup('ansible.builtin.env', 'COS_BUCKET') | length > 0
+        fail_msg: "COS_BUCKET is not set. export COS_BUCKET=<bucket-with-appid>"
+
+    - name: Check RH_OFFLINE_TOKEN is set (value is never printed)
+      ansible.builtin.assert:
+        that: lookup('ansible.builtin.env', 'RH_OFFLINE_TOKEN') | length > 100
+        fail_msg: "RH_OFFLINE_TOKEN is empty or too short. Run: read -rs RH_OFFLINE_TOKEN; export RH_OFFLINE_TOKEN"
+      when: not (skip_build | default(false) | bool)
+      no_log: true
+    - name: Make sure the tools exist
+      ansible.builtin.command: "which {{ item }}"
+      loop: [tccli, coscli, jq, curl]
+      changed_when: false
+
+    - name: Create the output directory
+      ansible.builtin.file:
+        path: "{{ output_dir }}"
+        state: directory
+        mode: "0750"
+
+    - name: Normalise line endings in the scripts
+      ansible.builtin.shell: sed -i 's/\r$//' *.sh files/* && chmod +x *.sh
+      args:
+        chdir: "{{ pipeline_dir }}"
+      changed_when: false
+
+    - name: Build the base image (skipped when the qcow2 already exists)
+      ansible.builtin.command: "./build-image.sh build {{ v.request }} {{ output_dir }}"
+      args:
+        chdir: "{{ pipeline_dir }}"
+        creates: "{{ qcow2 }}"
+      async: 5400
+      poll: 30
+      no_log: true
+      when: not (skip_build | default(false) | bool)
+
+    - name: Verify the qcow2 checksum
+      ansible.builtin.command: "sha256sum -c {{ v.image }}.qcow2.sha256"
+      args:
+        chdir: "{{ output_dir }}"
+      changed_when: false
+
+    - name: Check the OS type is supported by Tencent
+      ansible.builtin.command: "./import-to-tencent.sh check-os"
+      args:
+        chdir: "{{ pipeline_dir }}"
+      changed_when: false
+
+    - name: Upload to COS
+      ansible.builtin.command: "./import-to-tencent.sh upload {{ qcow2 }}"
+      args:
+        chdir: "{{ pipeline_dir }}"
+      changed_when: true
+
+    - name: Import the image
+      ansible.builtin.command: "./import-to-tencent.sh import {{ qcow2 }}"
+      args:
+        chdir: "{{ pipeline_dir }}"
+      register: imp
+      changed_when: dry_run != "1"
+
+    - name: Wait until the image is usable
+      ansible.builtin.command: "./import-to-tencent.sh wait {{ lookup('ansible.builtin.file', qcow2 + '.imagename') | trim }}"
+      args:
+        chdir: "{{ pipeline_dir }}"
+      environment:
+        WAIT_TIMEOUT: "7200"
+      register: wait_out
+      changed_when: false
+      async: 7500
+      poll: 30
+      when: dry_run != "1"
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "Base image ready: {{ wait_out.stdout | default('dry run only') | trim }}"

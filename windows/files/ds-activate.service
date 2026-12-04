@@ -1,0 +1,13 @@
+[Unit]
+Description=Activate Deep Security agent on first boot
+After=network-online.target cloud-final.service ds_agent.service
+Wants=network-online.target
+ConditionPathExists=!/var/lib/ds-activation.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ds-activate.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

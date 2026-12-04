@@ -1,0 +1,22 @@
+project     = "rhel-img-pipeline"
+environment = "shared"
+region      = "ap-singapore"
+
+vpc_cidr = "172.30.78.0/25"
+subnets = {
+  "az1" = { availability_zone = "ap-singapore-1", cidr = "172.30.78.0/26" }
+  "az2" = { availability_zone = "ap-singapore-2", cidr = "172.30.78.64/26" }
+}
+builder_az_key = "az1"
+
+# RHEL 10.2 Tencent image
+builder_image_id         = "img-96b3wkl3"
+builder_instance_type    = "SA5.MEDIUM4"
+builder_system_disk_size = 100
+bootstrap_enabled        = true
+
+cos_bucket_prefix = "rhel-img-pipeline"
+app_id            = "1452370164"
+# Git repo holding pipeline/ (builder clones it; no zip uploads)
+pipeline_repo_url = "https://github.com/<org>/<repo>.git"
+pipeline_ref      = "main"
