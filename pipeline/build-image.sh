@@ -44,11 +44,13 @@ render() {
   jq \
     --rawfile sh   "$DIR/files/ds-activate.sh" \
     --rawfile unit "$DIR/files/ds-activate.service" \
+    --rawfile cloudcfg "$DIR/files/cloud.cfg" \
     --arg key "${TMPADMIN_SSH_KEY:-}" --arg pw "${TMPADMIN_PW_HASH:-}" '
     (if .customizations.files then
        .customizations.files |= map(
          if   .data == "__DS_ACTIVATE_SH__"      then .data = $sh
          elif .data == "__DS_ACTIVATE_SERVICE__" then .data = $unit
+         elif .data == "__CLOUD_CFG__"           then .data = $cloudcfg
          else . end)
      else . end)
     | if $key == "" then del(.customizations.users)

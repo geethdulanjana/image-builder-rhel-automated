@@ -41,6 +41,6 @@ Without Ansible:
 
     ./build-image.sh build request-rhel10-cvm.json /opt/image-pipeline/images
     COS_BUCKET=rhel-img-pipeline-1452370164 OS_VERSION=10 \
-      ./import-to-tencent.sh run /opt/image-pipeline/images/rhel10-cvm-cis-l1-v1.0.2.qcow2
+      ./import-to-tencent.sh run /opt/image-pipeline/images/rhel10-cvm-cis-l1-v1.0.3.qcow2
 
 The build is skipped when the qcow2 for that image name already exists.

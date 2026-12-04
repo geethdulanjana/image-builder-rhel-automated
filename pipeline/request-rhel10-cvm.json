@@ -1,5 +1,5 @@
 {
-  "image_name": "rhel10-cvm-cis-l1-v1.0.2",
+  "image_name": "rhel10-cvm-cis-l1-v1.0.3",
   "distribution": "rhel-10.2",
   "image_requests": [
     {
@@ -39,9 +39,9 @@
     },
     "files": [
       {
-        "path": "/etc/cloud/cloud.cfg.d/05_tencent.cfg",
+        "path": "/etc/cloud/cloud.cfg",
         "mode": "0644", "user": "root", "group": "root",
-        "data": "# Tencent Cloud: use the ConfigDrive datasource only\ndatasource_list: [ ConfigDrive, None ]\n"
+        "data": "__CLOUD_CFG__"
       }
     ],
     "users": [

@@ -68,10 +68,12 @@ function Get-Request([string]$Path) {
     $req  = Get-Content -Raw -Path $Path | ConvertFrom-Json
     $sh   = (Get-Content -Raw -Path (Join-Path $Dir 'files\ds-activate.sh')) -replace "`r`n", "`n"
     $unit = (Get-Content -Raw -Path (Join-Path $Dir 'files\ds-activate.service')) -replace "`r`n", "`n"
+    $ccfg = (Get-Content -Raw -Path (Join-Path $Dir 'files\cloud.cfg')) -replace "`r`n", "`n"
 
     foreach ($f in $req.customizations.files) {
         if     ($f.data -eq '__DS_ACTIVATE_SH__')      { $f.data = $sh }
         elseif ($f.data -eq '__DS_ACTIVATE_SERVICE__') { $f.data = $unit }
+        elseif ($f.data -eq '__CLOUD_CFG__')           { $f.data = $ccfg }
     }
 
     $key = "$env:TMPADMIN_SSH_KEY".Trim()
