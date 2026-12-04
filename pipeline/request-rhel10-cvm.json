@@ -1,5 +1,5 @@
 {
-  "image_name": "rhel10-cvm-cis-l1-v1.0.0",
+  "image_name": "rhel10-cvm-cis-l1-v1.0.1",
   "distribution": "rhel-10.2",
   "image_requests": [
     {
@@ -37,6 +37,13 @@
         "cloud-init-local", "cloud-init", "cloud-config", "cloud-final"
       ]
     },
+    "files": [
+      {
+        "path": "/etc/cloud/cloud.cfg.d/05_tencent.cfg",
+        "mode": "0644", "user": "root", "group": "root",
+        "data": "# Tencent Cloud: use the ConfigDrive datasource only\ndatasource_list: [ ConfigDrive, None ]\n"
+      }
+    ],
     "users": [
       {
         "name": "tmpadmin",
