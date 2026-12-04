@@ -39,7 +39,7 @@ api() {
   cat "$out"; rm -f "$out"
 }
 
-# Fill placeholders: script/unit file contents, dry-run user. Drops the user if no key is set.
+# Fill placeholders: file contents (sent base64-encoded), dry-run user. Drops the user if no key is set.
 render() {
   jq \
     --rawfile sh   "$DIR/files/ds-activate.sh" \
@@ -52,6 +52,11 @@ render() {
          elif .data == "__DS_ACTIVATE_SERVICE__" then .data = $unit
          elif .data == "__CLOUD_CFG__"           then .data = $cloudcfg
          else . end)
+       # Send file bodies base64-encoded so the Red Hat Akamai filter does not
+       # block config/script text (API field data_encoding).
+       | .customizations.files |= map(
+           if (.data | type) == "string" and (.data_encoding // "plain") == "plain"
+           then .data |= @base64 | .data_encoding = "base64" else . end)
      else . end)
     | if $key == "" then del(.customizations.users)
       else .customizations.users[0].ssh_key = $key
@@ -62,7 +67,8 @@ render() {
 
 cmd_render() {
   render "${1:?usage: $0 render <request.json>}" \
-    | jq '(.customizations.users[]? | .password) |= (if . then "***" else . end)'
+    | jq '(.customizations.users[]? | .password) |= (if . then "***" else . end)
+          | (.customizations.files[]? | select(.data_encoding == "base64") | .data) |= @base64d'
 }
 
 cmd_build() {

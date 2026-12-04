@@ -181,7 +181,7 @@ sequenceDiagram
 | No NAT gateway | Requested by the owner. Note: the builder still needs a path to Red Hat, GitHub and package repos. |
 | Pre-signed COS URL for ImportImage | The bucket is private. ImportImage rejected the plain object URL. |
 | `tmpadmin` user with the Terraform SSH key, test images only | CIS blocks root SSH. Needed to test the image. Removed in Stage 3 before the golden image. |
-| No inline shell scripts in the Image Builder request | A request with an embedded shell script was blocked by Red Hat's edge firewall. Script work moves to Stage 3. |
+| File contents sent base64-encoded in the Image Builder request | Red Hat's Akamai filter blocks plain script/config text. The API's `data_encoding: base64` avoids this. |
 
 ## 5. Verification results: RHEL 10.2 base image
 
@@ -215,7 +215,7 @@ tested on a 50 GB CVM.
 
 | Problem | Cause | Fix |
 |---|---|---|
-| Red Hat API returned "Access Denied" (edgesuite) | Inline shell script in the request body | Removed `files` with scripts from requests |
+| Red Hat API returned "Access Denied" (edgesuite), twice | Akamai content filter blocks script/config text in the request body (first an inline shell script, then the full `cloud.cfg`) | File bodies are now sent base64-encoded with `data_encoding: base64` (API field made for this). Script files can be included again. |
 | `invalid_grant` from Red Hat SSO | Revoked or badly pasted token | New token, stored in SSM |
 | `pip install coscli` failed | PyPI `coscli` is an unrelated old package | Install the Go binary from GitHub; asset name includes the version |
 | Ansible "no hosts matched" | World-writable dir made Ansible ignore `ansible.cfg` | Play targets `localhost`, run with `-i localhost,` |
@@ -257,3 +257,4 @@ tested on a 50 GB CVM.
 | 2026-12-05 | Repo cleanup: removed old `image-builder/` and `windows/` copies, stale `.toml` blueprints, unused Ansible inventory/config and unused Terraform modules (clb, NAT, routes, ssm-secret). |
 | 2026-12-05 | `tmpadmin` password hash from SSM (sudo on test images). Image version raised to v1.0.2. |
 | 2026-12-05 | v1.0.2 verified: `05_tencent.cfg` present, merged `datasource_list` = ConfigDrive, `sudo` works. Tencent check still flagged it (reads `cloud.cfg` only). v1.0.3 installs a full `cloud.cfg`. |
+| 2026-12-05 | v1.0.3 build blocked by Akamai (full `cloud.cfg` in plain text). Render now base64-encodes all file bodies. |

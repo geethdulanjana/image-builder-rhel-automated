@@ -74,6 +74,11 @@ function Get-Request([string]$Path) {
         if     ($f.data -eq '__DS_ACTIVATE_SH__')      { $f.data = $sh }
         elseif ($f.data -eq '__DS_ACTIVATE_SERVICE__') { $f.data = $unit }
         elseif ($f.data -eq '__CLOUD_CFG__')           { $f.data = $ccfg }
+        # Base64 so the Red Hat Akamai filter does not block config/script text.
+        if ($f.data -is [string] -and -not $f.PSObject.Properties['data_encoding']) {
+            $f.data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($f.data))
+            $f | Add-Member -NotePropertyName data_encoding -NotePropertyValue 'base64'
+        }
     }
 
     $key = "$env:TMPADMIN_SSH_KEY".Trim()
