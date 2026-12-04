@@ -1,6 +1,6 @@
 {
   "image_name": "rhel10-cvm-cis-l1-v1.0.0",
-  "distribution": "rhel-102",
+  "distribution": "rhel-10.2",
   "image_requests": [
     {
       "architecture": "x86_64",
@@ -34,24 +34,9 @@
     "services": {
       "enabled": [
         "sshd", "chronyd", "auditd", "rsyslog", "crond", "firewalld",
-        "cloud-init-local", "cloud-init", "cloud-config", "cloud-final",
-        "ds-activate"
+        "cloud-init-local", "cloud-init", "cloud-config", "cloud-final"
       ]
     },
-    "files": [
-      {
-        "path": "/usr/local/sbin/ds-activate.sh",
-        "mode": "0750", "user": "root", "group": "root",
-        "ensure_parents": true,
-        "data": "__DS_ACTIVATE_SH__"
-      },
-      {
-        "path": "/etc/systemd/system/ds-activate.service",
-        "mode": "0644", "user": "root", "group": "root",
-        "ensure_parents": true,
-        "data": "__DS_ACTIVATE_SERVICE__"
-      }
-    ],
     "users": [
       {
         "name": "tmpadmin",

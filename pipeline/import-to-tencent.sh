@@ -61,7 +61,9 @@ cmd_check_os() {
   if ! grep -qi "\"$OS_TYPE\"" <<<"$out"; then
     die "OS_TYPE '$OS_TYPE' not in the supported list above. Set OS_TYPE to a listed value."
   fi
-  log "OS_TYPE '$OS_TYPE' is listed."
+  log "OS_TYPE '$OS_TYPE' is listed. Versions offered:"
+  jq -r --arg os "$OS_TYPE" '.. | objects | select(.OsName? == $os) | .OsVersions[]?.OsVersion? // empty' <<<"$out" | sort -u >&2 || true
+  log "(using OS_VERSION=$OS_VERSION; if it is not listed, set OS_VERSION to the closest listed value)"
 }
 
 cos_key() { echo "$COS_PREFIX/$(basename "$1")"; }

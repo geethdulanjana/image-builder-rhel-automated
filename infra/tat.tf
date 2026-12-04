@@ -9,7 +9,7 @@ resource "tencentcloud_tat_command" "run_pipeline" {
   working_directory  = "/opt/image-pipeline"
   timeout            = 7200
   enable_parameter   = true
-  default_parameters = jsonencode({ variant = "tke", dry_run = "1" })
+  default_parameters = jsonencode({ variant = "cvm", dry_run = "1" })
   content            = <<-EOT
     #!/bin/bash
     set -euo pipefail

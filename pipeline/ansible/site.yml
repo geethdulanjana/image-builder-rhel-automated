@@ -12,7 +12,7 @@
   connection: local
   gather_facts: false
   vars:
-    variant: tke
+    variant: cvm
     dry_run: "0"
     pipeline_dir: "{{ playbook_dir }}/.."
     output_dir: /opt/image-pipeline/images
