@@ -2,7 +2,7 @@
 # Runs every boot after cloud-init; each command is idempotent.
 # Managed in Git: pipeline/files/cis-instance.service
 [Unit]
-Description=CIS per-instance settings (root password max age, /etc/uuid mode, Tencent file labels, journal upload)
+Description=CIS per-instance settings (root password age, /etc/uuid mode, Tencent file labels, journal upload)
 After=cloud-final.service
 
 [Service]
@@ -10,8 +10,9 @@ Type=oneshot
 # Commands run through /usr/bin/sh: SELinux does not let systemd (init_t) execute
 # passwd_exec_t tools like chage directly; via the shell the service runs as
 # unconfined_service_t and chage transitions to its own domain.
-# Tencent sets the root password at launch with max age 99999. CIS: 365 days.
-ExecStart=/usr/bin/sh -c "chage --maxdays 365 root"
+# Tencent sets the root password at launch with max age 99999 and min age 0.
+# CIS L1: max 365 days. CIS L2: min 1 day.
+ExecStart=/usr/bin/sh -c "chage --mindays 1 --maxdays 365 root"
 # Tencent first-boot setup creates /etc/uuid world-writable (0666). CIS: no
 # world-writable files. Only root-run Tencent tools use it.
 ExecStart=/usr/bin/sh -c "[ -f /etc/uuid ] && chmod o-w /etc/uuid || true"

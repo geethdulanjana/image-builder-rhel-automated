@@ -306,11 +306,22 @@ Assumption: regular CVMs do **not** run containers (L2 blocks overlayfs and IPv4
 
 | Step | What | Status |
 |---|---|---|
-| 1. Baseline | Build `rhel10-cvm-cis-l2-v1.0.0` with no other changes; first boot, reboot, L2 scan | Next |
-| 2. Boot health | Fix anything that breaks boot, login, TAT or Tencent agents | |
-| 3. Scan failures | Fix or record each remaining L2 failure | |
+| 1. Baseline | Build `rhel10-cvm-cis-l2-v1.0.0` with no other changes; first boot, reboot, L2 scan | **Done**: L2 416 pass / 6 fail |
+| 2. Boot health | Fix anything that breaks boot, login, TAT or Tencent agents | **Done**: first boot and reboot `running`, 0 failed units; sudo, TAT, sshd, auditd OK; `/var/log/audit` 8 GiB, 3% used |
+| 3. Scan failures | Fix or record each remaining L2 failure | In progress (table below) |
 | 4. auditd disk-full actions | Decide halt/single-user vs alert-only with InfoSec | Decision needed |
 | 5. Stage 3 | Golden image on the L2 base, L2 scan gate | After 1-4 |
+
+L2 v1.0.0 failures:
+
+| Rule | Cause | Fix | Status |
+|---|---|---|---|
+| Set boot loader password in grub2 | See L1 | E-03 | Exception |
+| Enable systemd-journal-upload service | See L1 | E-02 | Exception |
+| Set existing passwords minimum age | Root (password set by Tencent) has min age 0 | `cis-instance.service`: `chage --mindays 1 --maxdays 365 root` | v1.0.1, to verify |
+| The Postfix package is installed | L2 auditd warns by e-mail on low disk, needs an MTA; build-time remediation cannot install packages | `postfix` added to L2 packages (remediation sets it local-only) | v1.0.1, to verify |
+| Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (to confirm) | **Owner decision:** no sudo for `cloud-user` (recommended) or exception | Decision needed |
+| Audit use of privileged commands | A setuid/setgid program has no audit rule (added after build-time remediation) | Identify the program, then add a rule | Diagnosing |
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -386,3 +397,4 @@ Assumption: regular CVMs do **not** run containers (L2 blocks overlayfs and IPv4
 | 2026-12-05 | **v1.0.8 verified on first boot**: `running`, 0 failed units, CIS L1 307 pass / 2 fail (E-02, E-03). v1.0.8 is the current base image. |
 | 2026-12-05 | Stage 3 to 5 design drafted (`docs/stage3-design.md`): TAT-driven temp CVM, scan gate with allowed exceptions, cleanup, CreateImage. |
 | 2026-12-05 | CIS Level 2 started: variant `cvm-l2` (`request-rhel10-cvm-l2.json`, profile `cis`, `/var/log/audit` 8 GiB). Stage 3 design on hold until the L2 base is ready. |
+| 2026-12-05 | L2 v1.0.0: boot clean, L2 scan 416 pass / 6 fail. v1.0.1: root min age 1 day, postfix added. sudo NOPASSWD decision and privileged-command audit rule pending. |
