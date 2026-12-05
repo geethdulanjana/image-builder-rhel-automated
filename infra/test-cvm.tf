@@ -7,7 +7,7 @@
 variable "test_image_id" {
   description = "Imported image to test (img-xxxxxxxx). Empty = no test CVM."
   type        = string
-  default     = "img-4wun7ywe"
+  default     = "img-kgykcfk8"
 }
 
 variable "test_instance_type" {

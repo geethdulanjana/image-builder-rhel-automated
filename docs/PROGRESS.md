@@ -211,6 +211,29 @@ both imported by the pipeline and tested on a 50 GB CVM.
 | SupportBareMachine | Unsupported | Ignore. Only for bare-metal instances. |
 | Grub, Virtio, Fstab, OnlineResizeFS, CloudInit, Network, TimeSync | Normal | None |
 
+### CIS scan: Level 1 vs Level 2 (v1.0.3, OpenSCAP on the test CVM)
+
+The image is built with **CIS Level 1 Server** (`cis_server_l1`). The same image was
+scanned against Level 2 Server (`cis`) to see what moving to L2 would mean.
+
+| Profile | Pass | Fail |
+|---|---|---|
+| CIS L1 Server (built with) | 300 | 8 |
+| CIS L2 Server | 328 | 93 |
+
+L2 failures, grouped:
+
+| Group | Rules | Effect if applied | Proposed |
+|---|---|---|---|
+| Audit rules (file, syscall, privileged-command, time, module, login events) | ~75 | Much more audit data; small CPU cost; `-e 2` makes rules immutable until reboot | Adopt. Main security value of L2. Size `/var/log/audit` up (now 2 GB). |
+| auditd disk actions (`space_left`, `admin_space_left`, `disk_full`, `disk_error`, `max_log_file_action`) | 5 | Can halt the server or drop to single user when the audit disk fills | Needs decision. Prefer alert + `keep_logs` with a bigger partition, or accept halt. |
+| SSH: no forwarding, no GSSAPI, `AllowUsers/AllowGroups` | 3 | Breaks SSH tunnels; wrong allow-list locks users out | Adopt forwarding/GSSAPI. Allow-list with the OS team user design. |
+| Kernel modules / sysctl: overlayfs, squashfs, udf, IPv4 forwarding | 4 | Overlayfs and forwarding off break containers (TKE, Docker) | Adopt for regular CVM only. Exception for TKE. |
+| GRUB boot loader password | 1 | Console recovery needs the password | Needs decision (password in SSM, or documented exception). |
+| Logging: journald and rsyslog not both active, `systemd-journal-remote` | 2 | Pick one log path | Decide with SOC (which agent reads logs). |
+| Packages / accounts: postfix, sequoia-sq, DNF weak deps, root lockout, password ages, init-file modes, world-writable files, sudo NOPASSWD | ~10 | Mostly low impact | Most fixable in build or Stage 3. Several overlap with the 8 L1 failures. |
+
+Next: list the 8 L1 failures; InfoSec to choose L1, L2, or L2 with written exceptions (OpenSCAP tailoring).
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -236,7 +259,7 @@ both imported by the pipeline and tested on a 50 GB CVM.
 | SOC agents: list, installers, install and reset steps | InfoSec / SOC | Blocks Stage 3 |
 | Deep Security: RPM source, RHEL 10 support, activation method | InfoSec | Blocks Stage 3 |
 | OS team users, keys, sudo rules | OS team | Blocks Stage 3 |
-| CIS level per variant and minimum OpenSCAP score | InfoSec | Blocks Stage 4 gate |
+| CIS level per variant and minimum OpenSCAP score | InfoSec | L1 vs L2 scan data in section 5. Blocks Stage 4 gate. |
 | Production RHEL licensing (Developer subscription today) | Red Hat / procurement | Must be resolved before Prod use |
 | CI/CD tool, approval flow, SCP management | Platform team | Stage 6 |
 | TKE variant: CIS exceptions for kubelet/containerd, node join test | TKE owners | Paused |
@@ -259,3 +282,4 @@ both imported by the pipeline and tested on a 50 GB CVM.
 | 2026-12-05 | v1.0.2 verified: `05_tencent.cfg` present, merged `datasource_list` = ConfigDrive, `sudo` works. Tencent check still flagged it (reads `cloud.cfg` only). v1.0.3 installs a full `cloud.cfg`. |
 | 2026-12-05 | v1.0.3 build blocked by Akamai (full `cloud.cfg` in plain text). Render now base64-encodes all file bodies. |
 | 2026-12-05 | v1.0.3 verified: Tencent CloudinitConfig passes, `cloud.cfg` installed as designed, cloud-init uses ConfigDrive in local mode, SSH key login and `sudo` work. |
+| 2026-12-05 | OpenSCAP on v1.0.3: L1 300 pass / 8 fail, L2 328 pass / 93 fail. L2 gap grouped in section 5. |
