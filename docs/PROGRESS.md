@@ -20,7 +20,7 @@ Cloud with an automated, repeatable pipeline.
 
 | Variant | OS | Used for | Status |
 |---|---|---|---|
-| CVM | RHEL 10.2 | Regular Tencent CVM virtual machines | **In progress** |
+| CVM | RHEL 10.2 | Regular Tencent CVM virtual machines | **In progress**: L1 base v1.0.8 done; L2 base started |
 | TKE | RHEL 9.8 | TKE worker nodes | Paused (base build works) |
 
 Every image must be CIS hardened and must carry the InfoSec-mandated Trend Micro
@@ -293,6 +293,24 @@ Tailoring: the hosted Image Builder `openscap.profile_id` applies a profile **wi
 Tailored builds need a Red Hat Insights Compliance policy (`openscap.policy_id`) for RHEL 10,
 or exceptions applied in Stage 3 and recorded in a tailoring file for the scan gate.
 
+### CIS Level 2 base image (variant `cvm-l2`), in progress
+
+Decision (owner): build a **CIS Level 2 Server** base image for regular CVMs. The L1 image
+(`cvm`, v1.0.8) stays as the fallback. TKE stays on L1.
+
+Request `pipeline/request-rhel10-cvm-l2.json` = the v1.0.8 request with:
+- `openscap.profile_id` = `xccdf_org.ssgproject.content_profile_cis` (Level 2 Server)
+- `/var/log/audit` 8 GiB (was 2 GiB) for the larger L2 audit rule set. Partitions total 36 GiB.
+
+Assumption: regular CVMs do **not** run containers (L2 blocks overlayfs and IPv4 forwarding).
+
+| Step | What | Status |
+|---|---|---|
+| 1. Baseline | Build `rhel10-cvm-cis-l2-v1.0.0` with no other changes; first boot, reboot, L2 scan | Next |
+| 2. Boot health | Fix anything that breaks boot, login, TAT or Tencent agents | |
+| 3. Scan failures | Fix or record each remaining L2 failure | |
+| 4. auditd disk-full actions | Decide halt/single-user vs alert-only with InfoSec | Decision needed |
+| 5. Stage 3 | Golden image on the L2 base, L2 scan gate | After 1-4 |
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -367,3 +385,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | v1.0.7 after 2nd reboot: `running`, journal-upload `disabled`, L1 307/2. Found: OrcaTerm passwordless login (TAT) gives a root shell without sshd; proposed E-04 (CAM-controlled access). |
 | 2026-12-05 | **v1.0.8 verified on first boot**: `running`, 0 failed units, CIS L1 307 pass / 2 fail (E-02, E-03). v1.0.8 is the current base image. |
 | 2026-12-05 | Stage 3 to 5 design drafted (`docs/stage3-design.md`): TAT-driven temp CVM, scan gate with allowed exceptions, cleanup, CreateImage. |
+| 2026-12-05 | CIS Level 2 started: variant `cvm-l2` (`request-rhel10-cvm-l2.json`, profile `cis`, `/var/log/audit` 8 GiB). Stage 3 design on hold until the L2 base is ready. |

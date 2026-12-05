@@ -1,0 +1,69 @@
+{
+  "image_name": "rhel10-cvm-cis-l2-v1.0.0",
+  "distribution": "rhel-10.2",
+  "image_requests": [
+    {
+      "architecture": "x86_64",
+      "image_type": "guest-image",
+      "upload_request": { "type": "aws.s3", "options": {} }
+    }
+  ],
+  "customizations": {
+    "packages": [
+      "audit", "aide", "chrony", "cronie", "sudo", "libpwquality",
+      "openssh-server", "firewalld", "policycoreutils-python-utils",
+      "cloud-init", "cloud-utils-growpart", "sequoia-sq",
+      "systemd-journal-remote", "unzip"
+    ],
+    "openscap": {
+      "profile_id": "xccdf_org.ssgproject.content_profile_cis"
+    },
+    "filesystem": [
+      { "mountpoint": "/",              "min_size": 10737418240 },
+      { "mountpoint": "/home",          "min_size": 2147483648 },
+      { "mountpoint": "/tmp",           "min_size": 2147483648 },
+      { "mountpoint": "/var",           "min_size": 8589934592 },
+      { "mountpoint": "/var/log",       "min_size": 4294967296 },
+      { "mountpoint": "/var/log/audit", "min_size": 8589934592 },
+      { "mountpoint": "/var/tmp",       "min_size": 2147483648 }
+    ],
+    "kernel": { "append": "audit=1 audit_backlog_limit=8192" },
+    "timezone": {
+      "timezone": "UTC",
+      "ntpservers": ["time1.tencentyun.com", "time2.tencentyun.com"]
+    },
+    "services": {
+      "enabled": [
+        "sshd", "chronyd", "auditd", "crond", "firewalld",
+        "cloud-init-local", "cloud-init", "cloud-config", "cloud-final",
+        "cis-instance"
+      ],
+      "masked": ["rsyslog"]
+    },
+    "groups": [
+      { "name": "sshusers" }
+    ],
+    "files": [
+      { "path": "/etc/cloud/cloud.cfg", "mode": "0644", "user": "root", "group": "root",
+        "data": "@file:cloud.cfg" },
+      { "path": "/etc/skel/.bash_logout", "mode": "0640", "user": "root", "group": "root",
+        "data": "@file:skel/bash_logout" },
+      { "path": "/etc/skel/.bash_profile", "mode": "0640", "user": "root", "group": "root",
+        "data": "@file:skel/bash_profile" },
+      { "path": "/etc/skel/.bashrc", "mode": "0640", "user": "root", "group": "root",
+        "data": "@file:skel/bashrc" },
+      { "path": "/etc/ssh/sshd_config.d/10-cis-allowgroups.conf", "mode": "0600", "user": "root", "group": "root",
+        "data": "@file:sshd-cis-allowgroups.conf" },
+      { "path": "/etc/systemd/system/cis-instance.service", "mode": "0644", "user": "root", "group": "root",
+        "data": "@file:cis-instance.service" }
+    ],
+    "users": [
+      {
+        "name": "tmpadmin",
+        "ssh_key": "__SSH_KEY__",
+        "password": "__PW_HASH__",
+        "groups": ["wheel"]
+      }
+    ]
+  }
+}

@@ -10,7 +10,7 @@ Design and status: [../docs/PROGRESS.md](../docs/PROGRESS.md).
 | `ansible/site.yml` | Orchestrates the steps. Variants `cvm` (RHEL 10.2) and `tke` (RHEL 9.8). |
 | `build-image.sh` | Red Hat Image Builder API client. `build-image.ps1` is the Windows equivalent. |
 | `import-to-tencent.sh` | `check-os`, `upload`, `import`, `wait`, `run`. |
-| `request-*.json` | Base image definitions. Bump `image_name` version on every change. |
+| `request-*.json` | Base image definitions (`request-rhel10-cvm.json` L1, `request-rhel10-cvm-l2.json` L2, `request-rhel9-tke.json`). Bump `image_name` version on every change. |
 | `files/` | Files baked into the image, referenced from requests as `"data": "@file:<path>"`: `cloud.cfg`, `skel/*` (0640 dotfiles), `sshd-cis-allowgroups.conf`, `cis-instance.service`. `ds-activate.*` is kept for Stage 3. |
 | `tat-invoke.sh` | Optional: start the TAT command from a shell and wait for the result. |
 
@@ -21,7 +21,7 @@ Each run pulls the latest `main` from Git first.
 
 | Parameter | Values |
 |---|---|
-| `variant` | `cvm` or `tke` |
+| `variant` | `cvm` (RHEL 10.2, CIS L1), `cvm-l2` (RHEL 10.2, CIS L2), `tke` (RHEL 9.8, paused) |
 | `dry_run` | `1` = ImportImage dry run, `0` = real import |
 | `os_type`, `os_version` | `default`, or a Tencent import OS name/version |
 

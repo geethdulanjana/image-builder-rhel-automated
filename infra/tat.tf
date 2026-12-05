@@ -3,7 +3,7 @@
 # The content holds no secrets: the token is read from SSM at run time.
 resource "tencentcloud_tat_command" "run_pipeline" {
   command_name       = "${local.name_prefix}-run-pipeline"
-  description        = "git pull, then build a base image, upload to COS, import into CVM (variant=tke|cvm, dry_run=0|1)."
+  description        = "git pull, then build a base image, upload to COS, import into CVM (variant=cvm|cvm-l2|tke, dry_run=0|1)."
   command_type       = "SHELL"
   username           = "root"
   working_directory  = "/opt/image-pipeline"

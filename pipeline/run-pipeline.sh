@@ -3,7 +3,7 @@
 # using the builder's CAM role, then runs the Ansible playbook. The token is only
 # held in this process's environment. It is never printed or written to disk.
 #
-#   ./run-pipeline.sh <tke|cvm> [dry_run: 0|1] [os_type] [os_version]
+#   ./run-pipeline.sh <tke|cvm|cvm-l2> [dry_run: 0|1] [os_type] [os_version]
 #   os_type/os_version: Tencent import OS name/version; "default" keeps the playbook value
 #
 # Settings (environment, with defaults):
@@ -26,7 +26,7 @@ RH_TOKEN_VERSION=${RH_TOKEN_VERSION:-v1}
 DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 META=http://metadata.tencentyun.com/latest/meta-data/cam/security-credentials
 
-[[ $VARIANT == tke || $VARIANT == cvm ]] || { echo "variant must be tke or cvm" >&2; exit 2; }
+[[ $VARIANT == tke || $VARIANT == cvm || $VARIANT == cvm-l2 ]] || { echo "variant must be tke, cvm or cvm-l2" >&2; exit 2; }
 [[ $DRY_RUN == 0 || $DRY_RUN == 1 ]] || { echo "dry_run must be 0 or 1" >&2; exit 2; }
 
 curl -fsS -m 5 "$META/" >/dev/null || { echo "no CAM role attached to this CVM" >&2; exit 1; }
