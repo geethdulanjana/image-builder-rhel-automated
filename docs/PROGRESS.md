@@ -294,6 +294,7 @@ rsyslog comes back and the two rules become a written exception.
 | ID | Rule | Scope | Reason | Compensating control | Approved by | Review |
 |---|---|---|---|---|---|---|
 | E-01 | No world-writable files | All CVMs launched with Tencent agents | Tencent Cloud Monitor (barad) and host security (stargate) agents are **required in Prod**. They are installed by Tencent at launch and create `/etc/uuid` and log files under `/usr/local/qcloud/` as world-writable. Not part of the image. | Image itself passes (test CVMs launch without the agents). Agents are vendor-managed. Option: periodic `chmod o-w` on these paths if InfoSec requires. | Owner (Geeth Dulanjana), InfoSec to confirm | Each agent update |
+| E-02 (proposed) | Enable systemd-journal-upload service | All CVMs, until SOC provides a log server | CIS wants journald forwarded to a central server. `systemd-journal-upload` needs a server URL; enabling it without one makes the service fail at every boot. | Logs kept locally (journald, persistent) and in audit logs; Tencent agents collect metrics. Close when SOC gives the endpoint: set `URL=` in `/etc/systemd/journal-upload.conf` and enable the service in the build. | Pending SOC / InfoSec | When the SOC log server is known |
 Next: InfoSec to choose L1, L2, or L2 with written exceptions.
 
 Tailoring: the hosted Image Builder `openscap.profile_id` applies a profile **without** tailoring.
@@ -357,3 +358,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | L1 fixes started: v1.0.4 adds `sequoia-sq`. World-writable files traced to Tencent agents installed at launch; test CVM now disables them. Root password max age identified. |
 | 2026-12-05 | v1.0.5: CIS L1 fixes in the build (skel 0640, GRUB password from SSM, journald only with rsyslog masked, systemd-journal-remote, AllowGroups wheel sshusers, root max age via cis-instance.service). Exception register started (E-01 Tencent agents). |
 | 2026-12-05 | v1.0.5 verified: skel 0640, AllowGroups, sshusers, rsyslog inactive, sudo. `cis-instance.service` blocked by SELinux (init_t -> passwd_exec_t). v1.0.6 runs its commands via `sh`. |
+| 2026-12-05 | CIS L1 scan on v1.0.5: 305 pass / 4 fail (root max age, GRUB password: cis-instance fix pending; journal-upload: proposed exception E-02; world-writable: check whether Tencent agents were on the test CVM). |
