@@ -320,8 +320,8 @@ L2 v1.0.0 failures:
 | Enable systemd-journal-upload service | See L1 | E-02 | Exception |
 | Set existing passwords minimum age | Root (password set by Tencent) has min age 0 | `cis-instance.service`: `chage --mindays 1 --maxdays 365 root` | Verified live (417/5); in v1.0.1 |
 | The Postfix package is installed | L2 auditd warns by e-mail on low disk, needs an MTA; build-time remediation cannot install packages | `postfix` added to L2 packages (remediation sets it local-only) | v1.0.1, to verify |
-| Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (confirmed: `/etc/sudoers.d/90-cloud-init-users`) | **Owner decision:** no sudo for `cloud-user` (recommended) or exception | Decision needed |
-| Audit use of privileged commands | **No** setuid/setgid program had a rule: the remediation searches mounted filesystems, which finds nothing inside the image build | Static `/etc/audit/rules.d/50-privileged.rules` (19 programs, `pipeline/files/audit-privileged.rules`); Stage 3 scan gate catches new setuid programs | v1.0.1, to verify |
+| Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (confirmed: `/etc/sudoers.d/90-cloud-init-users`) | **Owner decision: no sudo for `cloud-user`.** `sudo` line removed from `default_user` in `cloud.cfg` (shared: L1 gets it on its next build). Key-pair login has no root; admin work via TAT (E-04) or OS team users. | v1.0.1, to verify |
+| Audit use of privileged commands | **No** setuid/setgid program had a rule: the remediation searches mounted filesystems, which finds nothing inside the image build | Static `/etc/audit/rules.d/50-privileged.rules` (19 programs). Live test: rules loaded but rule still fails; matching the format of Red Hat's own fix next | In progress |
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -352,7 +352,7 @@ L2 v1.0.0 failures:
 | Item | Needed from | Notes |
 |---|---|---|
 | Disk growth on LVM | Pipeline (Stage 3) | First boot: `growpart /dev/vda 4 && pvresize /dev/vda4`; leave the space in the VG or extend `/var` |
-| Default cloud-init user `cloud-user` gets `NOPASSWD:ALL` sudo (RHEL default) | InfoSec | Conflicts with CIS `sudo_remove_nopasswd`. Decide with the OS team admin-user design (Stage 3). |
+| Default cloud-init user `cloud-user` sudo | Owner | **Decided:** no sudo for `cloud-user` (from L2 v1.0.1). OS team users must provide admin access with a password. |
 | SOC agents: list, installers, install and reset steps | InfoSec / SOC | Blocks Stage 3 |
 | Logging: does SOC / Deep Security need rsyslog? | SOC | v1.0.5 follows CIS (journald only). If rsyslog is needed, it returns as an exception. |
 | Exception E-01 (Tencent agents, world-writable files) | InfoSec | Confirm the exception |
@@ -399,3 +399,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | CIS Level 2 started: variant `cvm-l2` (`request-rhel10-cvm-l2.json`, profile `cis`, `/var/log/audit` 8 GiB). Stage 3 design on hold until the L2 base is ready. |
 | 2026-12-05 | L2 v1.0.0: boot clean, L2 scan 416 pass / 6 fail. v1.0.1: root min age 1 day, postfix added. sudo NOPASSWD decision and privileged-command audit rule pending. |
 | 2026-12-05 | L2: privileged-command audit rules missing for all 19 setuid/setgid programs (remediation does not work in the build); static rules file added to v1.0.1. `cloud-user` NOPASSWD confirmed from cloud-init. |
+| 2026-12-05 | Owner decision: no sudo for `cloud-user` (cloud.cfg). Privileged-command rules loaded live (29 `privileged` rules) but the check still fails; comparing with Red Hat's generated fix. |
