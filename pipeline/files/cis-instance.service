@@ -7,8 +7,11 @@ After=cloud-final.service
 
 [Service]
 Type=oneshot
+# Commands run through /usr/bin/sh: SELinux does not let systemd (init_t) execute
+# passwd_exec_t tools like chage directly; via the shell the service runs as
+# unconfined_service_t and chage transitions to its own domain.
 # Tencent sets the root password at launch with max age 99999. CIS: 365 days.
-ExecStart=/usr/bin/chage --maxdays 365 root
+ExecStart=/usr/bin/sh -c "chage --maxdays 365 root"
 # GRUB password: Image Builder may not write under /boot, so the hash is baked into
 # /etc/default/grub-cis-user.cfg (0600) and installed here. Takes effect from the next boot.
 ExecStart=/usr/bin/sh -c "[ -f /etc/default/grub-cis-user.cfg ] || exit 0; cmp -s /etc/default/grub-cis-user.cfg /boot/grub2/user.cfg || install -m 0600 -o root -g root /etc/default/grub-cis-user.cfg /boot/grub2/user.cfg"

@@ -238,13 +238,13 @@ The 8 **L1** failures (these matter whatever level is chosen):
 | Rule | Cause | Fix | Status |
 |---|---|---|---|
 | Install sequoia-sq package | Package not in the request | Added to `packages` | v1.0.4 |
-| Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5, to verify |
-| User initialization files mode 0740 or less | `/etc/skel` dotfiles were 0644 and are copied into every new home (e.g. `cloud-user` at launch) | `/etc/skel/.bash_logout`, `.bash_profile`, `.bashrc` installed with mode 0640 | v1.0.5, to verify (`tmpadmin`'s own files may still be 0644; it is removed in Stage 3) |
-| Boot loader password in grub2 | Needs a secret | PBKDF2 hash from SSM, baked into `/etc/default/grub-cis-user.cfg`; `cis-instance.service` installs it as `/boot/grub2/user.cfg` (see [CIS design notes](#cis-l1-design-notes)) | v1.0.5, to verify |
-| journald and rsyslog not active together | Request enabled rsyslog | **Follow CIS:** rsyslog removed from packages and **masked**; journald is the log path | v1.0.5, to verify. SOC review pending. |
+| Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5 failed (SELinux, see section 6); fixed in v1.0.6, to verify |
+| User initialization files mode 0740 or less | `/etc/skel` dotfiles were 0644 and are copied into every new home (e.g. `cloud-user` at launch) | `/etc/skel/.bash_logout`, `.bash_profile`, `.bashrc` installed with mode 0640 | **Verified v1.0.5** (files 0640; `tmpadmin`'s own files may still be 0644; it is removed in Stage 3) |
+| Boot loader password in grub2 | Needs a secret | PBKDF2 hash from SSM, baked into `/etc/default/grub-cis-user.cfg`; `cis-instance.service` installs it as `/boot/grub2/user.cfg` (see [CIS design notes](#cis-l1-design-notes)) | Hash staged correctly in v1.0.5; install step blocked by the same SELinux issue; v1.0.6, to verify |
+| journald and rsyslog not active together | Request enabled rsyslog | **Follow CIS:** rsyslog removed from packages and **masked**; journald is the log path | **Verified v1.0.5** (rsyslog inactive). SOC review pending. |
 | Install systemd-journal-remote | Same | Added to `packages` (forwarding to a log server configured later with SOC) | v1.0.5 |
 | No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` created by **Tencent monitor/security agents installed at launch**; the image itself passes | **Exception E-01** (see register) | Exception |
-| Limit users' SSH access | No `AllowGroups` in sshd | `/etc/ssh/sshd_config.d/10-cis-allowgroups.conf`: `AllowGroups wheel sshusers`; group `sshusers` created; `cloud-user` joins it via `cloud.cfg` | v1.0.5, to verify |
+| Limit users' SSH access | No `AllowGroups` in sshd | `/etc/ssh/sshd_config.d/10-cis-allowgroups.conf`: `AllowGroups wheel sshusers`; group `sshusers` created; `cloud-user` joins it via `cloud.cfg` | **Verified v1.0.5** (`sshd -T`: allowgroups wheel, sshusers; cloud-user in sshusers) |
 
 ### CIS L1 design notes
 
@@ -317,6 +317,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | Line-ending step failed: `sed: couldn't edit files/skel` | `sed files/*` hit the new `files/skel/` directory | `find files -type f` |
 | Image Builder 500: "custom files are not allowed: /boot/grub2/user.cfg" | Image Builder file policy blocks `/boot` | Stage the file in `/etc/default/`, install it from `cis-instance.service` |
 | osbuild copy: "cannot create regular file /etc/cis/grub-user.cfg" | `ensure_parents` did not create the new `/etc/cis` directory | Use an existing directory: `/etc/default/grub-cis-user.cfg` |
+| `cis-instance.service` 203/EXEC "Permission denied" on `/usr/bin/chage` | SELinux: systemd (`init_t`) may not execute `passwd_exec_t` files directly (AVC denied execute) | Run commands via `/usr/bin/sh -c` (service runs as `unconfined_service_t`). SELinux stays enforcing, no policy change. |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
@@ -337,7 +338,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 
 ## 8. Next steps
 
-1. Build and import **v1.0.5** (all CIS L1 build-time fixes). Re-scan: target L1 = 0 failures except exception E-01.
+1. Build and import **v1.0.6** (cis-instance.service SELinux fix). Re-scan: target L1 = 0 failures except exception E-01.
 2. Design Stage 3: temp CVM launched from the base image, root-level steps via cloud-init or TAT,
    disk growth, placeholders for agents and users.
 3. Stage 4: OpenSCAP scan with a pass threshold, report to COS, cleanup before snapshot.
@@ -355,3 +356,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | OpenSCAP on v1.0.3: L1 300 pass / 8 fail, L2 328 pass / 93 fail. L2 gap grouped in section 5. |
 | 2026-12-05 | L1 fixes started: v1.0.4 adds `sequoia-sq`. World-writable files traced to Tencent agents installed at launch; test CVM now disables them. Root password max age identified. |
 | 2026-12-05 | v1.0.5: CIS L1 fixes in the build (skel 0640, GRUB password from SSM, journald only with rsyslog masked, systemd-journal-remote, AllowGroups wheel sshusers, root max age via cis-instance.service). Exception register started (E-01 Tencent agents). |
+| 2026-12-05 | v1.0.5 verified: skel 0640, AllowGroups, sshusers, rsyslog inactive, sudo. `cis-instance.service` blocked by SELinux (init_t -> passwd_exec_t). v1.0.6 runs its commands via `sh`. |

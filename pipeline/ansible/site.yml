@@ -24,7 +24,7 @@
         os_version: "9"
       cvm:
         request: request-rhel10-cvm.json
-        image: rhel10-cvm-cis-l1-v1.0.5
+        image: rhel10-cvm-cis-l1-v1.0.6
         os_version: "10"
     v: "{{ variants[variant] }}"
     qcow2: "{{ output_dir }}/{{ v.image }}.qcow2"
