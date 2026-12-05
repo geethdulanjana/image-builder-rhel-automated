@@ -60,7 +60,7 @@ flowchart LR
 |---|---|---|
 | 1 | Build the base qcow2 with Red Hat Image Builder | **Done, automated** |
 | 2 | Upload to COS, import as a Tencent custom image | **Done, automated** |
-| 3 | Temp CVM: SOC agents, OS team users, extra hardening | Not started (needs requirements) |
+| 3 | Temp CVM: SOC agents, OS team users, extra hardening | **Design in review** ([stage3-design.md](stage3-design.md)); agents/users as placeholders |
 | 4 | OpenSCAP scan gate, cleanup before snapshot | Not started |
 | 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | Not started |
 | 6 | Share to Non-Prod, test, approve, share to Prod, SCP | Not started |
@@ -366,3 +366,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | v1.0.7 reboot: `systemd-sysctl` fix confirmed. Remediation-unmasked journal-upload confirmed (enabled, no mask link). v1.0.8 journal-upload step tested live: `disabled`, system `running`. |
 | 2026-12-05 | v1.0.7 after 2nd reboot: `running`, journal-upload `disabled`, L1 307/2. Found: OrcaTerm passwordless login (TAT) gives a root shell without sshd; proposed E-04 (CAM-controlled access). |
 | 2026-12-05 | **v1.0.8 verified on first boot**: `running`, 0 failed units, CIS L1 307 pass / 2 fail (E-02, E-03). v1.0.8 is the current base image. |
+| 2026-12-05 | Stage 3 to 5 design drafted (`docs/stage3-design.md`): TAT-driven temp CVM, scan gate with allowed exceptions, cleanup, CreateImage. |
