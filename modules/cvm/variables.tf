@@ -31,6 +31,9 @@ EOT
     key_ids            = optional(list(string), [])
     user_data          = optional(string)
     cam_role_name      = optional(string)
+    # true = do not auto-install Tencent Cloud Monitor / host security agents at launch
+    disable_monitor_service  = optional(bool, false)
+    disable_security_service = optional(bool, false)
     data_disks = optional(list(object({
       disk_type   = string
       disk_size   = number

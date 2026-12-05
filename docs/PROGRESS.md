@@ -237,16 +237,20 @@ The 8 **L1** failures (these matter whatever level is chosen):
 
 | Rule | Cause | Fix |
 |---|---|---|
-| Install sequoia-sq package | Package not in the request | Add to `packages` (build) |
-| Set existing passwords maximum age | `tmpadmin` has a password with no max age | Goes away when Stage 3 removes `tmpadmin`; verify on golden image |
+| Install sequoia-sq package | Package not in the request | **Fixed in v1.0.4** (added to `packages`) |
+| Set existing passwords maximum age | `root` has a password hash with max age 99999 (`tmpadmin` is already 365) | Set `chage --maxdays 365 root`; find out whether the root hash comes from the image or from Tencent at launch |
 | User initialization files mode 0740 or less | `/etc/skel` dotfiles are 0644, copied into every new home | Stage 3: `chmod 0640` on `/etc/skel` dotfiles and existing homes |
 | Boot loader password in grub2 | Not set by remediation (needs a secret) | Decision: password in SSM, or written exception |
 | journald and rsyslog not active together | Request enables rsyslog | Decision with SOC: journald + `systemd-journal-remote`, or keep rsyslog as exception |
 | Install systemd-journal-remote | Same as above | Same decision |
-| No world-writable files | To be identified on the test CVM | Find, then fix in build or Stage 3 |
+| No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` (barad, stargate): **Tencent monitor/security agents installed at launch**, not part of the image | Test CVMs now launch with those agents disabled. Decide whether Prod CVMs get them (exception or post-install fix). |
 | Limit users' SSH access | No `AllowGroups`/`AllowUsers` in sshd | With the OS team user design (lock-out risk) |
 
-Next: InfoSec to choose L1, L2, or L2 with written exceptions (OpenSCAP tailoring).
+Next: InfoSec to choose L1, L2, or L2 with written exceptions.
+
+Tailoring: the hosted Image Builder `openscap.profile_id` applies a profile **without** tailoring.
+Tailored builds need a Red Hat Insights Compliance policy (`openscap.policy_id`) for RHEL 10,
+or exceptions applied in Stage 3 and recorded in a tailoring file for the scan gate.
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -296,3 +300,4 @@ Next: InfoSec to choose L1, L2, or L2 with written exceptions (OpenSCAP tailorin
 | 2026-12-05 | v1.0.3 build blocked by Akamai (full `cloud.cfg` in plain text). Render now base64-encodes all file bodies. |
 | 2026-12-05 | v1.0.3 verified: Tencent CloudinitConfig passes, `cloud.cfg` installed as designed, cloud-init uses ConfigDrive in local mode, SSH key login and `sudo` work. |
 | 2026-12-05 | OpenSCAP on v1.0.3: L1 300 pass / 8 fail, L2 328 pass / 93 fail. L2 gap grouped in section 5. |
+| 2026-12-05 | L1 fixes started: v1.0.4 adds `sequoia-sq`. World-writable files traced to Tencent agents installed at launch; test CVM now disables them. Root password max age identified. |

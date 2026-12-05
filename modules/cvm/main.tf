@@ -38,5 +38,8 @@ resource "tencentcloud_instance" "this" {
   user_data     = each.value.user_data != null ? each.value.user_data : null
   cam_role_name = each.value.cam_role_name != null ? each.value.cam_role_name : null
 
+  disable_monitor_service  = each.value.disable_monitor_service
+  disable_security_service = each.value.disable_security_service
+
   tags = merge(var.tags, { Role = each.key })
 }

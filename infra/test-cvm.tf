@@ -35,6 +35,10 @@ module "test_cvm" {
       system_disk_type   = var.builder_system_disk_type
       system_disk_size   = var.test_system_disk_size
       key_ids            = [module.ssh_keypair.key_id]
+      # Test the image as built: no Tencent monitor/security agents added at launch
+      # (they create world-writable files that fail CIS).
+      disable_monitor_service  = true
+      disable_security_service = true
     }
   }
   tags = merge(local.common_tags, { Purpose = "image-test", SourceImage = var.test_image_id })

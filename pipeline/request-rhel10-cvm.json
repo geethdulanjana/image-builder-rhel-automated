@@ -1,5 +1,5 @@
 {
-  "image_name": "rhel10-cvm-cis-l1-v1.0.3",
+  "image_name": "rhel10-cvm-cis-l1-v1.0.4",
   "distribution": "rhel-10.2",
   "image_requests": [
     {
@@ -12,7 +12,7 @@
     "packages": [
       "audit", "aide", "rsyslog", "chrony", "cronie", "sudo", "libpwquality",
       "openssh-server", "firewalld", "policycoreutils-python-utils",
-      "cloud-init", "cloud-utils-growpart"
+      "cloud-init", "cloud-utils-growpart", "sequoia-sq"
     ],
     "openscap": {
       "profile_id": "xccdf_org.ssgproject.content_profile_cis_server_l1"
