@@ -36,7 +36,7 @@
       "enabled": [
         "sshd", "chronyd", "auditd", "crond", "firewalld",
         "cloud-init-local", "cloud-init", "cloud-config", "cloud-final",
-        "cis-instance", "cis-auditd-alert-only"
+        "cis-instance", "cis-auditd-exceptions"
       ],
       "masked": ["rsyslog"]
     },
@@ -58,8 +58,8 @@
         "data": "@file:cis-instance.service" },
       { "path": "/etc/audit/rules.d/50-privileged.rules", "mode": "0600", "user": "root", "group": "root",
         "data": "@file:audit-privileged.rules" },
-      { "path": "/etc/systemd/system/cis-auditd-alert-only.service", "mode": "0644", "user": "root", "group": "root",
-        "data": "@file:cis-auditd-alert-only.service" }
+      { "path": "/etc/systemd/system/cis-auditd-exceptions.service", "mode": "0644", "user": "root", "group": "root",
+        "data": "@file:cis-auditd-exceptions.service" }
     ],
     "users": [
       {

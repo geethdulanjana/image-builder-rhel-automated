@@ -1,0 +1,20 @@
+# CIS L2 image only. auditd settings that differ from CIS L2 (written exceptions):
+#  E-05: admin_space_left_action and disk_full_action = syslog (CIS: single / halt),
+#        so a full audit disk does not stop the server.
+#  E-06: max_log_file_action = rotate with num_logs = 800 (CIS: keep_logs), so the
+#        newest audit records are always kept; oldest files are deleted. With
+#        max_log_file = 8 MB this caps audit logs at about 6.4 GiB of 8 GiB.
+# space_left_action (email) and disk_error_action stay as CIS sets them. Runs every boot.
+# Managed in Git: pipeline/files/cis-auditd-exceptions.service
+[Unit]
+Description=CIS exceptions E-05/E-06: auditd disk-full actions and log rotation
+After=auditd.service cloud-final.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -c "sed -i -e 's/^admin_space_left_action.*/admin_space_left_action = syslog/' -e 's/^disk_full_action.*/disk_full_action = syslog/' -e 's/^max_log_file_action.*/max_log_file_action = rotate/' /etc/audit/auditd.conf"
+ExecStart=/usr/bin/sh -c "grep -q '^num_logs' /etc/audit/auditd.conf && sed -i 's/^num_logs.*/num_logs = 800/' /etc/audit/auditd.conf || echo 'num_logs = 800' >> /etc/audit/auditd.conf"
+ExecStart=/usr/bin/sh -c "auditctl --signal reload"
+
+[Install]
+WantedBy=cloud-init.target
