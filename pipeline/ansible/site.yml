@@ -103,6 +103,14 @@
         executable: /bin/bash
       register: unitcheck
       changed_when: false
+    - name: Check audit rule files in files/ (each line is a comment, blank, or a rule)
+      ansible.builtin.shell: |
+        bad=$(grep -HnEv '^(#.*|-[abwDecfr] .*|)$' files/*.rules 2>/dev/null; grep -HnE '^#.*-a always' files/*.rules 2>/dev/null)
+        [ -z "$bad" ] || { echo "Malformed lines:"; echo "$bad"; exit 1; }
+      args:
+        chdir: "{{ pipeline_dir }}"
+        executable: /bin/bash
+      changed_when: false
     - name: Build the base image (skipped when the qcow2 already exists)
       ansible.builtin.command: "./build-image.sh build {{ v.request }} {{ output_dir }}"
       args:
