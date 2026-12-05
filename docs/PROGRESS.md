@@ -5,7 +5,7 @@
 | Owner | Geeth Dulanjana (Cloudops) |
 | Last updated | 2026-12-05 |
 | Current focus | RHEL 10.2 regular CVM image (TKE image paused) |
-| Status | Stages 1 and 2 automated and verified. Base images: **L2 `rhel10-cvm-cis-l2-v1.0.3`** (CIS L2 421 pass / 2 fail, exceptions E-02, E-03) and L1 v1.0.8 (fallback). Pending: auditd disk-full decision, Stage 3. |
+| Status | Stages 1 and 2 automated and verified. Base images: **L2 `rhel10-cvm-cis-l2-v1.0.4`** (CIS L2 418 pass / 5 fail, all written exceptions E-02, E-03, E-05, E-06) and L1 v1.0.8 (fallback). Pending: InfoSec sign-off E-01..E-06, Stage 3. |
 
 This document is the running record of the project: what is built, why it was
 built that way, what was tested, and what is still open. Update it at the end
@@ -311,7 +311,7 @@ Assumption: regular CVMs do **not** run containers (L2 blocks overlayfs and IPv4
 | 1. Baseline | Build `rhel10-cvm-cis-l2-v1.0.0` with no other changes; first boot, reboot, L2 scan | **Done**: L2 416 pass / 6 fail |
 | 2. Boot health | Fix anything that breaks boot, login, TAT or Tencent agents | **Done**: first boot and reboot `running`, 0 failed units; sudo, TAT, sshd, auditd OK; `/var/log/audit` 8 GiB, 3% used |
 | 3. Scan failures | Fix or record each remaining L2 failure | **Done** in v1.0.3: L2 421 pass / 2 fail (E-02, E-03), first boot and reboot |
-| 4. auditd disk-full actions and retention | Decide halt/single-user vs alert-only, and keep vs rotate logs | **Decided:** alert only (E-05) and rotate (E-06), owner wants the newest audit records kept. v1.0.4 adds `cis-auditd-exceptions.service`; expected L2 418 pass / 5 fail (E-02, E-03, E-05 x2, E-06) |
+| 4. auditd disk-full actions and retention | Decide halt/single-user vs alert-only, and keep vs rotate logs | **Decided:** alert only (E-05) and rotate (E-06), owner wants the newest audit records kept. **Verified v1.0.4** (first boot): `cis-auditd-exceptions.service` applied `rotate`, `num_logs = 800`, both actions `syslog`; L2 418 pass / 5 fail, all exceptions (E-02, E-03, E-05 x2, E-06) |
 | 5. Stage 3 | Golden image on the L2 base, L2 scan gate | After 1-4 |
 
 L2 v1.0.0 failures:
@@ -408,3 +408,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | **L2 v1.0.3 verified**: first boot and reboot `running`, CIS L2 421 pass / 2 fail (E-02, E-03), 54 privileged audit rules. L2 base image steps 1-3 done. |
 | 2026-12-05 | auditd disk-full decision: alert only (exception E-05). L2 v1.0.4 adds `cis-auditd-alert-only.service` (admin_space_left_action and disk_full_action = syslog). |
 | 2026-12-05 | Owner decision: rotate audit logs (exception E-06, `num_logs = 800`, ~6.4 GiB cap). Unit renamed `cis-auditd-exceptions.service` (E-05 + E-06). Expected L2 v1.0.4: 418 pass / 5 fail. |
+| 2026-12-05 | **L2 v1.0.4 verified** (first boot): auditd exceptions applied, CIS L2 418 pass / 5 fail, all written exceptions. L2 base image steps 1-4 done. |
