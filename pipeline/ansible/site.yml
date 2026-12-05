@@ -89,6 +89,16 @@
       ansible.builtin.fail:
         msg: "Set os_type / os_version to a value listed above and run again."
       when: checkos.rc != 0
+    - name: Check systemd unit files in files/ (fails in seconds, not after the build)
+      ansible.builtin.shell: |
+        out=$(for f in files/*.service; do [ -e "$f" ] || continue; echo "== $f"; systemd-analyze verify --man=no "$f" 2>&1; done)
+        echo "$out"
+        ! grep -Eiq 'invalid section|unknown section|missing .=|failed to parse|unknown key|bad message|unknown lvalue' <<<"$out"
+      args:
+        chdir: "{{ pipeline_dir }}"
+        executable: /bin/bash
+      register: unitcheck
+      changed_when: false
     - name: Build the base image (skipped when the qcow2 already exists)
       ansible.builtin.command: "./build-image.sh build {{ v.request }} {{ output_dir }}"
       args:

@@ -314,6 +314,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | v1.0.6 boot "degraded": `systemd-journal-upload` failed | CIS remediation enabled it; no server URL | Masked in the build until SOC gives a URL (E-02) |
 | v1.0.6 boot "degraded": `tat_install.service` failed | Tencent TAT installer needs `unzip`; `dnf install` fails (no repos) | `unzip` added to packages (v1.0.7) |
 | v1.0.6 boot "degraded": `systemd-sysctl` cannot open `/etc/sysctl.d/99-sysctl.conf` (Permission denied) | Tencent first-boot setup rewrites `/etc/sysctl.conf` (adds `kernel.sysrq = 1`, `kernel.printk = 5`) with SELinux label `root_t`; `systemd_sysctl_t` may not read it (AVC denied read) | `cis-instance.service`: `restorecon -F /etc/sysctl.conf`, then restart `systemd-sysctl` (v1.0.7) |
+| v1.0.7 build: "Invalid section header '[Install]WantedBy=...'" | Editing mistake joined two lines in `cis-instance.service` | Fixed; playbook now runs `systemd-analyze verify` on `files/*.service` before the build |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items

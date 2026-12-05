@@ -20,4 +20,5 @@ ExecStart=/usr/bin/sh -c "[ -f /etc/uuid ] && chmod o-w /etc/uuid || true"
 # the label, then re-apply sysctl settings (clears the failed state on first boot).
 ExecStart=/usr/bin/sh -c "restorecon -F /etc/sysctl.conf && systemctl restart --no-block systemd-sysctl.service"
 
-[Install]WantedBy=cloud-init.target
+[Install]
+WantedBy=cloud-init.target
