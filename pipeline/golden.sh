@@ -4,7 +4,8 @@
 #
 #   ./golden.sh <cvm-l2|cvm> [base_image: latest|img-xxxxxxxx] [keep_on_fail: 0|1]
 #
-# Flow: RunInstances (temp CVM from the base image) -> wait for TAT agent and
+# Flow: RunInstances (temp CVM from the base image, Tencent Cloud Monitor and Cloud
+# Security agents installed by Tencent at launch and baked in) -> wait for TAT agent and
 # cloud-init -> stage3/NN-*.sh via TAT as root -> 80-scan.sh gate -> copy reports
 # (SSH as tmpadmin) to COS -> 90-cleanup.sh -> StopInstances -> CreateImage ->
 # wait NORMAL -> TerminateInstances (always, unless keep_on_fail=1 after a failure).
@@ -84,7 +85,7 @@ TAGS=$(jq -c --arg b "$BASE_ID" --arg p "$CIS" --arg c "${GIT_COMMIT:-unknown}" 
         {Key:"BuildDate",Value:$d},{Key:"Pipeline",Value:"golden-image"}]' <<<"$TAGS_JSON")
 
 # --- temp CVM -----------------------------------------------------------------
-log "launching temp CVM ($INSTANCE_TYPE, ${DISK_GB} GB, no public IP, no Tencent monitor/security agents)"
+log "launching temp CVM ($INSTANCE_TYPE, ${DISK_GB} GB, no public IP, Tencent Cloud Monitor + Cloud Security agents ON, baked into the golden image)"
 INSTANCE_ID=$(cvm RunInstances \
   --InstanceChargeType POSTPAID_BY_HOUR \
   --Placement "$(jq -cn --arg z "$ZONE" '{Zone:$z}')" \
@@ -94,7 +95,7 @@ INSTANCE_ID=$(cvm RunInstances \
   --InternetAccessible '{"InternetMaxBandwidthOut":0,"PublicIpAssigned":false}' \
   --SecurityGroupIds "$(ids "$SG_ID")" \
   --LoginSettings "$(jq -cn --arg k "$KEY_ID" '{KeyIds:[$k]}')" \
-  --EnhancedService '{"SecurityService":{"Enabled":false},"MonitorService":{"Enabled":false},"AutomationService":{"Enabled":true}}' \
+  --EnhancedService '{"SecurityService":{"Enabled":true},"MonitorService":{"Enabled":true},"AutomationService":{"Enabled":true}}' \
   --InstanceName "golden-tmp-$VARIANT-$STAMP" \
   --TagSpecification "$(jq -cn --argjson t "$TAGS" '[{ResourceType:"instance",Tags:$t}]')" \
   | jq -r '.InstanceIdSet[0] // empty')

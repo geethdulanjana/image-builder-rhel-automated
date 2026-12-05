@@ -27,9 +27,9 @@ sequenceDiagram
   participant COS
 
   Op->>B: TAT run-golden (variant, base_image)
-  B->>CVM: RunInstances (base image, az1, no public IP, no monitor/security agents)
+  B->>CVM: RunInstances (base image, az1, no public IP, Cloud Monitor + Cloud Security ON)
   B->>CVM: wait RUNNING + TAT agent online
-  B->>T: TAT: 10-disk-grow, 20-agents, 30-users, 40-hardening (as root)
+  B->>T: TAT: 10-disk, 15-tencent-agents (wait), 20-agents, 30-users, 40-hardening (as root)
   B->>T: TAT: 80-scan (OpenSCAP L1, gate on allowed exceptions)
   B->>T: SSH as tmpadmin: copy scan reports
   B->>COS: upload reports/<image-name>/
@@ -48,7 +48,7 @@ sequenceDiagram
 | Scan reports | Copied with `scp` as `tmpadmin` **before** cleanup, stored in COS `reports/<image-name>/` | TAT output is capped at 24 KB; the temp CVM has no COS credentials. |
 | Scan gate | Fail if any rule of the variant's profile fails that is not in `pipeline/stage3/allowed-failures-<variant>.txt`. `cvm-l2`: E-02, E-03, E-05 (2 rules), E-06. `cvm`: E-02, E-03. | Exceptions are explicit and reviewed in Git. |
 | Scan timing | Scan after all changes, just before cleanup | Cleanup only removes things (temp user, state); it cannot add CIS failures. |
-| Tencent monitor/security agents | **Not** baked. Temp CVM launched with them disabled; Tencent installs them at each Prod launch | Agents carry per-instance identity; baking them clones it. Exception E-01 covers their files in Prod. |
+| Tencent Cloud Monitor and Cloud Security agents | **Baked into the golden image** (owner decision, option B). The temp CVM is launched with MonitorService and SecurityService enabled, Tencent installs both, `15-tencent-agents.sh` waits until they run (fails otherwise). The base image stays without them. | Agents present from first boot however an instance is launched. Their world-writable files fail one CIS rule: exception E-01, in the allowed list. They register with the instance id from metadata; `/etc/uuid` is removed in cleanup. |
 | Disk layout | Golden image on a **50 GB** disk. `10-disk.sh` grows the LVM partition and PV, then extends `/` to 12 GiB, `/var` to 14 GiB, `/var/log` to 8 GiB (others unchanged; ~0.8 GiB free in the VG). It also installs `grow-rootvg.service`: instances launched with a **larger** disk grow the PV at boot and the extra space stays free in the VG (`lvextend -r` as needed). | Owner decision: use the full 50 GB for the partitions that need it. |
 | Failure handling | Temp CVM terminated on any failure; `keep_on_fail=1` keeps it for debugging | No orphaned paid instances. |
 | Base image selection | Parameter `base_image`: `latest` (newest NORMAL private image named `rhel10-cvm-cis-l1-*`) or an `img-` ID | Normal use needs no ID; a specific ID allows rebuilds. |
@@ -84,6 +84,7 @@ sequenceDiagram
 | 3 | Report retention in COS | 365 days (`reports/` lifecycle rule) |
 | 4 | Gate blocks on any failure outside the allowed list | Yes |
 | 5 | Naming and tags | Yes |
+| 6 | Tencent Cloud Monitor / Cloud Security agents | Baked into the golden image (option B); base image unchanged |
 
 ## 7. How to run
 
