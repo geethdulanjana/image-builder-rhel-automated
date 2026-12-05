@@ -5,7 +5,7 @@
 | Owner | Geeth Dulanjana (Cloudops) |
 | Last updated | 2026-12-05 |
 | Current focus | RHEL 10.2 regular CVM image (TKE image paused) |
-| Status | Stages 1 and 2 automated and verified. Current base image **v1.0.8**: CIS L1 307 pass / 2 fail (written exceptions E-02, E-03), clean first boot (`running`, no failed units), Tencent agents and TAT working. Stage 3 not started. |
+| Status | Stages 1 and 2 automated and verified. Base images: **L2 `rhel10-cvm-cis-l2-v1.0.3`** (CIS L2 421 pass / 2 fail, exceptions E-02, E-03) and L1 v1.0.8 (fallback). Pending: auditd disk-full decision, Stage 3. |
 
 This document is the running record of the project: what is built, why it was
 built that way, what was tested, and what is still open. Update it at the end
@@ -308,7 +308,7 @@ Assumption: regular CVMs do **not** run containers (L2 blocks overlayfs and IPv4
 |---|---|---|
 | 1. Baseline | Build `rhel10-cvm-cis-l2-v1.0.0` with no other changes; first boot, reboot, L2 scan | **Done**: L2 416 pass / 6 fail |
 | 2. Boot health | Fix anything that breaks boot, login, TAT or Tencent agents | **Done**: first boot and reboot `running`, 0 failed units; sudo, TAT, sshd, auditd OK; `/var/log/audit` 8 GiB, 3% used |
-| 3. Scan failures | Fix or record each remaining L2 failure | In progress (table below) |
+| 3. Scan failures | Fix or record each remaining L2 failure | **Done** in v1.0.3: L2 421 pass / 2 fail (E-02, E-03), first boot and reboot |
 | 4. auditd disk-full actions | Decide halt/single-user vs alert-only with InfoSec | Decision needed |
 | 5. Stage 3 | Golden image on the L2 base, L2 scan gate | After 1-4 |
 
@@ -321,7 +321,7 @@ L2 v1.0.0 failures:
 | Set existing passwords minimum age | Root (password set by Tencent) has min age 0 | `cis-instance.service`: `chage --mindays 1 --maxdays 365 root` | Verified live (417/5); in v1.0.1 |
 | The Postfix package is installed | L2 auditd warns by e-mail on low disk, needs an MTA; build-time remediation cannot install packages | `postfix` added to L2 packages (remediation sets it local-only) | **Verified v1.0.1** |
 | Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (confirmed: `/etc/sudoers.d/90-cloud-init-users`) | **Owner decision: no sudo for `cloud-user`.** `sudo` line removed from `default_user` in `cloud.cfg` (shared: L1 gets it on its next build). Key-pair login has no root; admin work via TAT (E-04) or OS team users. | **Verified v1.0.1** |
-| Audit use of privileged commands | **No** setuid/setgid program had a rule: the remediation searches mounted filesystems, which finds nothing inside the image build | Static `/etc/audit/rules.d/50-privileged.rules`: 19 programs in v1.0.1, still failing because postfix adds setgid `postdrop`, `postlog`, `postqueue`; these added in v1.0.2 (22 programs). Also fixed: the `chage` rule had been joined onto a comment line in v1.0.1 (so it never loaded). The check reads the rule files (Red Hat's fix made it pass without reboot). v1.0.2 still failed: all programs were covered, but the check needs **two rules per program** (`-F arch=b32` and `-F arch=b64`, `key=privileged`), as the SCAP remediation writes them. v1.0.3 uses that format (22 programs, 44 rules). | v1.0.3, to verify |
+| Audit use of privileged commands | **No** setuid/setgid program had a rule: the remediation searches mounted filesystems, which finds nothing inside the image build | Static `/etc/audit/rules.d/50-privileged.rules`: 19 programs in v1.0.1, still failing because postfix adds setgid `postdrop`, `postlog`, `postqueue`; these added in v1.0.2 (22 programs). Also fixed: the `chage` rule had been joined onto a comment line in v1.0.1 (so it never loaded). The check reads the rule files (Red Hat's fix made it pass without reboot). v1.0.2 still failed: all programs were covered, but the check needs **two rules per program** (`-F arch=b32` and `-F arch=b64`, `key=privileged`), as the SCAP remediation writes them. v1.0.3 uses that format (22 programs, 44 rules). | **Verified v1.0.3** (54 `privileged` rules loaded) |
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -402,3 +402,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | Owner decision: no sudo for `cloud-user` (cloud.cfg). Privileged-command rules loaded live (29 `privileged` rules) but the check still fails; comparing with Red Hat's generated fix. |
 | 2026-12-05 | L2 v1.0.1: 420 pass / 3 fail (sudo NOPASSWD and postfix fixed). Privileged-command rule: postfix setgid programs missing; with Red Hat's fix 421 / 2 (only E-02, E-03). v1.0.2 adds the 3 programs to the static rules. |
 | 2026-12-05 | L2 v1.0.2: 420/3. Privileged-command check needs b32 and b64 rules per program (found by diffing the SCAP fix). v1.0.3 rewrites the static rules in that format. |
+| 2026-12-05 | **L2 v1.0.3 verified**: first boot and reboot `running`, CIS L2 421 pass / 2 fail (E-02, E-03), 54 privileged audit rules. L2 base image steps 1-3 done. |
