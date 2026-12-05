@@ -233,7 +233,20 @@ L2 failures, grouped:
 | Logging: journald and rsyslog not both active, `systemd-journal-remote` | 2 | Pick one log path | Decide with SOC (which agent reads logs). |
 | Packages / accounts: postfix, sequoia-sq, DNF weak deps, root lockout, password ages, init-file modes, world-writable files, sudo NOPASSWD | ~10 | Mostly low impact | Most fixable in build or Stage 3. Several overlap with the 8 L1 failures. |
 
-Next: list the 8 L1 failures; InfoSec to choose L1, L2, or L2 with written exceptions (OpenSCAP tailoring).
+The 8 **L1** failures (these matter whatever level is chosen):
+
+| Rule | Cause | Fix |
+|---|---|---|
+| Install sequoia-sq package | Package not in the request | Add to `packages` (build) |
+| Set existing passwords maximum age | `tmpadmin` has a password with no max age | Goes away when Stage 3 removes `tmpadmin`; verify on golden image |
+| User initialization files mode 0740 or less | `/etc/skel` dotfiles are 0644, copied into every new home | Stage 3: `chmod 0640` on `/etc/skel` dotfiles and existing homes |
+| Boot loader password in grub2 | Not set by remediation (needs a secret) | Decision: password in SSM, or written exception |
+| journald and rsyslog not active together | Request enables rsyslog | Decision with SOC: journald + `systemd-journal-remote`, or keep rsyslog as exception |
+| Install systemd-journal-remote | Same as above | Same decision |
+| No world-writable files | To be identified on the test CVM | Find, then fix in build or Stage 3 |
+| Limit users' SSH access | No `AllowGroups`/`AllowUsers` in sshd | With the OS team user design (lock-out risk) |
+
+Next: InfoSec to choose L1, L2, or L2 with written exceptions (OpenSCAP tailoring).
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
