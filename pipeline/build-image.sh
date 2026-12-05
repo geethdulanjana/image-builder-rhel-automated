@@ -3,7 +3,8 @@
 #
 #   export RH_OFFLINE_TOKEN=...        # https://access.redhat.com/management/api
 #   export TMPADMIN_SSH_KEY="ssh-ed25519 AAAA..."   # dry-run login user (optional)
-#   export TMPADMIN_PW_HASH='$6$...'                # from: mkpasswd -m sha-512 (optional)
+#   export TMPADMIN_PW_HASH='$6$...'                # from: openssl passwd -6 (optional)
+#   export GRUB2_PW_HASH='grub.pbkdf2.sha512...'    # from: grub2-mkpasswd-pbkdf2 (optional)
 #
 #   ./build-image.sh render  request-rhel9-tke.json       # show final request (secrets masked)
 #   ./build-image.sh build   request-rhel9-tke.json [outdir]
@@ -39,21 +40,31 @@ api() {
   cat "$out"; rm -f "$out"
 }
 
-# Fill placeholders: file contents (sent base64-encoded), dry-run user. Drops the user if no key is set.
+# Fill placeholders, then send file bodies base64-encoded (the Red Hat Akamai filter
+# blocks script/config text):
+#   "data": "@file:<path>"        -> contents of pipeline/files/<path>
+#   "data": "__GRUB2_USER_CFG__"  -> GRUB2_PASSWORD=$GRUB2_PW_HASH (entry dropped if unset)
+#   users[0]                      -> TMPADMIN_SSH_KEY / TMPADMIN_PW_HASH (user dropped if no key)
 render() {
-  jq \
-    --rawfile sh   "$DIR/files/ds-activate.sh" \
-    --rawfile unit "$DIR/files/ds-activate.service" \
-    --rawfile cloudcfg "$DIR/files/cloud.cfg" \
-    --arg key "${TMPADMIN_SSH_KEY:-}" --arg pw "${TMPADMIN_PW_HASH:-}" '
+  local req rel
+  req=$(cat "$1")
+  while IFS= read -r rel; do
+    [[ -n $rel ]] || continue
+    [[ -f $DIR/files/$rel ]] || { echo "render: missing pipeline/files/$rel" >&2; return 1; }
+    req=$(jq --arg p "@file:$rel" --rawfile c "$DIR/files/$rel" \
+      '.customizations.files |= map(if .data == $p then .data = $c else . end)' <<<"$req")
+  done < <(jq -r '.customizations.files[]?.data | select(type == "string" and startswith("@file:")) | ltrimstr("@file:")' <<<"$req")
+
+  if [[ -z ${GRUB2_PW_HASH:-} ]] && jq -e '[.customizations.files[]?.data] | index("__GRUB2_USER_CFG__")' <<<"$req" >/dev/null; then
+    echo "WARNING: GRUB2_PW_HASH not set; building without a GRUB password" >&2
+  fi
+
+  jq --arg key "${TMPADMIN_SSH_KEY:-}" --arg pw "${TMPADMIN_PW_HASH:-}" --arg grub "${GRUB2_PW_HASH:-}" '
     (if .customizations.files then
        .customizations.files |= map(
-         if   .data == "__DS_ACTIVATE_SH__"      then .data = $sh
-         elif .data == "__DS_ACTIVATE_SERVICE__" then .data = $unit
-         elif .data == "__CLOUD_CFG__"           then .data = $cloudcfg
+         if .data == "__GRUB2_USER_CFG__" then
+           (if $grub == "" then empty else .data = "GRUB2_PASSWORD=\($grub)\n" end)
          else . end)
-       # Send file bodies base64-encoded so the Red Hat Akamai filter does not
-       # block config/script text (API field data_encoding).
        | .customizations.files |= map(
            if (.data | type) == "string" and (.data_encoding // "plain") == "plain"
            then .data |= @base64 | .data_encoding = "base64" else . end)
@@ -62,15 +73,16 @@ render() {
       else .customizations.users[0].ssh_key = $key
          | (if $pw == "" then del(.customizations.users[0].password)
             else .customizations.users[0].password = $pw end)
-      end' "$1"
+      end' <<<"$req"
 }
 
+# Shows the final request with file bodies decoded; password and GRUB hash masked.
 cmd_render() {
   render "${1:?usage: $0 render <request.json>}" \
     | jq '(.customizations.users[]? | .password) |= (if . then "***" else . end)
-          | (.customizations.files[]? | select(.data_encoding == "base64") | .data) |= @base64d'
+          | (.customizations.files[]? | select(.data_encoding == "base64") | .data) |= @base64d
+          | (.customizations.files[]? | select(.path == "/boot/grub2/user.cfg") | .data) |= "GRUB2_PASSWORD=***"'
 }
-
 cmd_build() {
   local tpl=${1:?usage: $0 build <request.json> [outdir]} out=${2:-./output}
   mkdir -p "$out"

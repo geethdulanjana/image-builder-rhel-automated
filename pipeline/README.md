@@ -11,7 +11,7 @@ Design and status: [../docs/PROGRESS.md](../docs/PROGRESS.md).
 | `build-image.sh` | Red Hat Image Builder API client. `build-image.ps1` is the Windows equivalent. |
 | `import-to-tencent.sh` | `check-os`, `upload`, `import`, `wait`, `run`. |
 | `request-*.json` | Base image definitions. Bump `image_name` version on every change. |
-| `files/ds-activate.*` | Deep Security first-boot activation (not used in requests yet; kept for Stage 3). |
+| `files/` | Files baked into the image, referenced from requests as `"data": "@file:<path>"`: `cloud.cfg`, `skel/*` (0640 dotfiles), `sshd-cis-allowgroups.conf`, `cis-instance.service`. `ds-activate.*` is kept for Stage 3. |
 | `tat-invoke.sh` | Optional: start the TAT command from a shell and wait for the result. |
 
 ## Normal use: TAT
@@ -41,6 +41,6 @@ Without Ansible:
 
     ./build-image.sh build request-rhel10-cvm.json /opt/image-pipeline/images
     COS_BUCKET=rhel-img-pipeline-1452370164 OS_VERSION=10 \
-      ./import-to-tencent.sh run /opt/image-pipeline/images/rhel10-cvm-cis-l1-v1.0.4.qcow2
+      ./import-to-tencent.sh run /opt/image-pipeline/images/rhel10-cvm-cis-l1-v1.0.5.qcow2
 
 The build is skipped when the qcow2 for that image name already exists.

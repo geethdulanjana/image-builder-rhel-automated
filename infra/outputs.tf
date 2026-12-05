@@ -46,3 +46,7 @@ output "rh_token_secret_name" {
 output "tmpadmin_pw_secret_name" {
   value = tencentcloud_ssm_secret.tmpadmin_pw_hash.secret_name
 }
+
+output "grub_pw_secret_name" {
+  value = tencentcloud_ssm_secret.grub_pw_hash.secret_name
+}

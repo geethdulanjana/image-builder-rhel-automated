@@ -1,0 +1,14 @@
+# CIS settings that can only be applied on a running instance.
+# Runs every boot after cloud-init; each command is idempotent.
+# Managed in Git: pipeline/files/cis-instance.service
+[Unit]
+Description=CIS per-instance settings (root password max age)
+After=cloud-final.service
+
+[Service]
+Type=oneshot
+# Tencent sets the root password at launch with max age 99999. CIS: 365 days.
+ExecStart=/usr/bin/chage --maxdays 365 root
+
+[Install]
+WantedBy=cloud-init.target

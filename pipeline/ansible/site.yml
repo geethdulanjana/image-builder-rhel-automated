@@ -24,7 +24,7 @@
         os_version: "9"
       cvm:
         request: request-rhel10-cvm.json
-        image: rhel10-cvm-cis-l1-v1.0.4
+        image: rhel10-cvm-cis-l1-v1.0.5
         os_version: "10"
     v: "{{ variants[variant] }}"
     qcow2: "{{ output_dir }}/{{ v.image }}.qcow2"
@@ -33,6 +33,7 @@
     COS_BUCKET: "{{ lookup('ansible.builtin.env', 'COS_BUCKET') }}"
     TMPADMIN_SSH_KEY: "{{ lookup('ansible.builtin.env', 'TMPADMIN_SSH_KEY') }}"
     TMPADMIN_PW_HASH: "{{ lookup('ansible.builtin.env', 'TMPADMIN_PW_HASH') }}"
+    GRUB2_PW_HASH: "{{ lookup('ansible.builtin.env', 'GRUB2_PW_HASH') }}"
     REGION: "{{ region }}"
     OS_TYPE: "{{ lookup('ansible.builtin.env', 'OS_TYPE') | default('Redhat', true) }}"
     OS_VERSION: "{{ lookup('ansible.builtin.env', 'OS_VERSION') | default(v.os_version, true) }}"

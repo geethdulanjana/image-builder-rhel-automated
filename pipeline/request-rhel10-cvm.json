@@ -1,5 +1,5 @@
 {
-  "image_name": "rhel10-cvm-cis-l1-v1.0.4",
+  "image_name": "rhel10-cvm-cis-l1-v1.0.5",
   "distribution": "rhel-10.2",
   "image_requests": [
     {
@@ -10,9 +10,10 @@
   ],
   "customizations": {
     "packages": [
-      "audit", "aide", "rsyslog", "chrony", "cronie", "sudo", "libpwquality",
+      "audit", "aide", "chrony", "cronie", "sudo", "libpwquality",
       "openssh-server", "firewalld", "policycoreutils-python-utils",
-      "cloud-init", "cloud-utils-growpart", "sequoia-sq"
+      "cloud-init", "cloud-utils-growpart", "sequoia-sq",
+      "systemd-journal-remote"
     ],
     "openscap": {
       "profile_id": "xccdf_org.ssgproject.content_profile_cis_server_l1"
@@ -33,16 +34,30 @@
     },
     "services": {
       "enabled": [
-        "sshd", "chronyd", "auditd", "rsyslog", "crond", "firewalld",
-        "cloud-init-local", "cloud-init", "cloud-config", "cloud-final"
-      ]
+        "sshd", "chronyd", "auditd", "crond", "firewalld",
+        "cloud-init-local", "cloud-init", "cloud-config", "cloud-final",
+        "cis-instance"
+      ],
+      "masked": ["rsyslog"]
     },
+    "groups": [
+      { "name": "sshusers" }
+    ],
     "files": [
-      {
-        "path": "/etc/cloud/cloud.cfg",
-        "mode": "0644", "user": "root", "group": "root",
-        "data": "__CLOUD_CFG__"
-      }
+      { "path": "/etc/cloud/cloud.cfg", "mode": "0644", "user": "root", "group": "root",
+        "data": "@file:cloud.cfg" },
+      { "path": "/etc/skel/.bash_logout", "mode": "0640", "user": "root", "group": "root",
+        "data": "@file:skel/bash_logout" },
+      { "path": "/etc/skel/.bash_profile", "mode": "0640", "user": "root", "group": "root",
+        "data": "@file:skel/bash_profile" },
+      { "path": "/etc/skel/.bashrc", "mode": "0640", "user": "root", "group": "root",
+        "data": "@file:skel/bashrc" },
+      { "path": "/etc/ssh/sshd_config.d/10-cis-allowgroups.conf", "mode": "0600", "user": "root", "group": "root",
+        "data": "@file:sshd-cis-allowgroups.conf" },
+      { "path": "/etc/systemd/system/cis-instance.service", "mode": "0644", "user": "root", "group": "root",
+        "data": "@file:cis-instance.service" },
+      { "path": "/boot/grub2/user.cfg", "mode": "0600", "user": "root", "group": "root",
+        "data": "__GRUB2_USER_CFG__" }
     ],
     "users": [
       {

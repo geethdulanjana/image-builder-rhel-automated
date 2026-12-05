@@ -195,7 +195,7 @@ both imported by the pipeline and tested on a 50 GB CVM.
 | cloud-init | Done, no errors. v1.0.3: `DataSourceConfigDrive [local]` from `/etc/cloud/cloud.cfg` (`datasource_list: [ConfigDrive, None]`, `disable_root: true`, `ssh_pwauth: false`). "degraded" only means deprecation warnings from Tencent's metadata. |
 | Kernel arguments | `audit=1 audit_backlog_limit=8192` present (CIS audit requirements) |
 | SELinux | Enforcing |
-| Services | sshd, chronyd, auditd, rsyslog, crond, firewalld all active |
+| Services | sshd, chronyd, auditd, rsyslog, crond, firewalld all active (up to v1.0.4; from v1.0.5 rsyslog is masked, journald only) |
 | Time | UTC, synchronised |
 | Partitions | 7 LVs as requested: `/` 10G, `/home` 2G, `/tmp` 2G, `/var` 8G, `/var/log` 4G, `/var/log/audit` 2G, `/var/tmp` 2G |
 | Mount options | `/tmp`, `/var/tmp`, `/var/log`, `/var/log/audit`: `nodev,nosuid,noexec`. `/home`, `/var`: `nodev,nosuid`. Matches CIS L1. |
@@ -235,22 +235,62 @@ L2 failures, grouped:
 
 The 8 **L1** failures (these matter whatever level is chosen):
 
-| Rule | Cause | Fix |
-|---|---|---|
-| Install sequoia-sq package | Package not in the request | **Fixed in v1.0.4** (added to `packages`) |
-| Set existing passwords maximum age | `root` has a password hash with max age 99999 (`tmpadmin` is already 365) | Set `chage --maxdays 365 root`; find out whether the root hash comes from the image or from Tencent at launch |
-| User initialization files mode 0740 or less | `/etc/skel` dotfiles are 0644, copied into every new home | Stage 3: `chmod 0640` on `/etc/skel` dotfiles and existing homes |
-| Boot loader password in grub2 | Not set by remediation (needs a secret) | Decision: password in SSM, or written exception |
-| journald and rsyslog not active together | Request enables rsyslog | Decision with SOC: journald + `systemd-journal-remote`, or keep rsyslog as exception |
-| Install systemd-journal-remote | Same as above | Same decision |
-| No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` (barad, stargate): **Tencent monitor/security agents installed at launch**, not part of the image | Test CVMs now launch with those agents disabled. Decide whether Prod CVMs get them (exception or post-install fix). |
-| Limit users' SSH access | No `AllowGroups`/`AllowUsers` in sshd | With the OS team user design (lock-out risk) |
+| Rule | Cause | Fix | Status |
+|---|---|---|---|
+| Install sequoia-sq package | Package not in the request | Added to `packages` | v1.0.4 |
+| Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5, to verify |
+| User initialization files mode 0740 or less | `/etc/skel` dotfiles were 0644 and are copied into every new home (e.g. `cloud-user` at launch) | `/etc/skel/.bash_logout`, `.bash_profile`, `.bashrc` installed with mode 0640 | v1.0.5, to verify (`tmpadmin`'s own files may still be 0644; it is removed in Stage 3) |
+| Boot loader password in grub2 | Needs a secret | `/boot/grub2/user.cfg` with a PBKDF2 hash from SSM (see [CIS design notes](#cis-l1-design-notes)) | v1.0.5, to verify |
+| journald and rsyslog not active together | Request enabled rsyslog | **Follow CIS:** rsyslog removed from packages and **masked**; journald is the log path | v1.0.5, to verify. SOC review pending. |
+| Install systemd-journal-remote | Same | Added to `packages` (forwarding to a log server configured later with SOC) | v1.0.5 |
+| No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` created by **Tencent monitor/security agents installed at launch**; the image itself passes | **Exception E-01** (see register) | Exception |
+| Limit users' SSH access | No `AllowGroups` in sshd | `/etc/ssh/sshd_config.d/10-cis-allowgroups.conf`: `AllowGroups wheel sshusers`; group `sshusers` created; `cloud-user` joins it via `cloud.cfg` | v1.0.5, to verify |
 
+### CIS L1 design notes
+
+**Approach.** Fix every CIS Level 1 failure first. Anything that cannot be fixed is a
+written exception in the register below. Level 2 comes after L1 is clean.
+
+**Where fixes live.** As much as possible in the base image build (Stage 1): files are
+sent base64-encoded in the Image Builder request (`"data": "@file:<path>"` refers to
+`pipeline/files/<path>`). Settings that only exist on a running instance (the root
+password Tencent sets at launch) are applied by `cis-instance.service`, a oneshot unit
+baked into the image that runs after cloud-init on every boot.
+
+**GRUB boot loader password.**
+- What: GRUB asks for user `root` and a password before anyone can edit boot entries or
+  use the GRUB command line at the console. Normal boots are not affected.
+- How: the PBKDF2 hash is stored in SSM secret `rhel-img-pipeline-shared-grub-pw-hash`
+  (version `v1`, value set by hand). The pipeline writes it to `/boot/grub2/user.cfg`
+  (mode 0600). If the secret is empty the image is built without it and the run warns.
+- Create the hash on the builder: `grub2-mkpasswd-pbkdf2`, store only the
+  `grub.pbkdf2.sha512...` part. The plain password goes to the team password vault.
+- Recovery: from the Tencent console (VNC), press `e` at the GRUB menu, enter `root`
+  and the vault password.
+- Rotation: new hash as a new SSM version, update the version the pipeline reads, rebuild.
+  Running instances keep the old password until `/boot/grub2/user.cfg` is replaced.
+
+**SSH access limit.** Only members of `wheel` or `sshusers` can log in over SSH.
+`cloud-user` (Tencent key injection) is in `sshusers`; `tmpadmin` is in `wheel`.
+OS team users must be added to `sshusers` (or `wheel` for admins). A user outside these
+groups is refused even with a valid key.
+
+**Logging.** CIS L1 for RHEL 10 wants one log path: journald, with `systemd-journal-remote`
+available for forwarding. rsyslog is masked. **SOC review pending:** if the SOC agent or
+Deep Security log inspection needs rsyslog files (`/var/log/messages`, `/var/log/secure`),
+rsyslog comes back and the two rules become a written exception.
+
+### CIS exception register
+
+| ID | Rule | Scope | Reason | Compensating control | Approved by | Review |
+|---|---|---|---|---|---|---|
+| E-01 | No world-writable files | All CVMs launched with Tencent agents | Tencent Cloud Monitor (barad) and host security (stargate) agents are **required in Prod**. They are installed by Tencent at launch and create `/etc/uuid` and log files under `/usr/local/qcloud/` as world-writable. Not part of the image. | Image itself passes (test CVMs launch without the agents). Agents are vendor-managed. Option: periodic `chmod o-w` on these paths if InfoSec requires. | Owner (Geeth Dulanjana), InfoSec to confirm | Each agent update |
 Next: InfoSec to choose L1, L2, or L2 with written exceptions.
 
 Tailoring: the hosted Image Builder `openscap.profile_id` applies a profile **without** tailoring.
 Tailored builds need a Red Hat Insights Compliance policy (`openscap.policy_id`) for RHEL 10,
 or exceptions applied in Stage 3 and recorded in a tailoring file for the scan gate.
+
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -274,6 +314,8 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | Disk growth on LVM | Pipeline (Stage 3) | First boot: `growpart /dev/vda 4 && pvresize /dev/vda4`; leave the space in the VG or extend `/var` |
 | Default cloud-init user `cloud-user` gets `NOPASSWD:ALL` sudo (RHEL default) | InfoSec | Conflicts with CIS `sudo_remove_nopasswd`. Decide with the OS team admin-user design (Stage 3). |
 | SOC agents: list, installers, install and reset steps | InfoSec / SOC | Blocks Stage 3 |
+| Logging: does SOC / Deep Security need rsyslog? | SOC | v1.0.5 follows CIS (journald only). If rsyslog is needed, it returns as an exception. |
+| Exception E-01 (Tencent agents, world-writable files) | InfoSec | Confirm the exception |
 | Deep Security: RPM source, RHEL 10 support, activation method | InfoSec | Blocks Stage 3 |
 | OS team users, keys, sudo rules | OS team | Blocks Stage 3 |
 | CIS level per variant and minimum OpenSCAP score | InfoSec | L1 vs L2 scan data in section 5. Blocks Stage 4 gate. |
@@ -283,8 +325,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 
 ## 8. Next steps
 
-1. ~~Build and import v1.0.3~~ Done: CloudinitConfig passes, cloud-init, SSH and `sudo` verified. Confirm the Tencent
-   CloudinitConfig inspection passes. If the Red Hat API blocks the `files` entry, move it to Stage 3.
+1. Build and import **v1.0.5** (all CIS L1 build-time fixes). Re-scan: target L1 = 0 failures except exception E-01.
 2. Design Stage 3: temp CVM launched from the base image, root-level steps via cloud-init or TAT,
    disk growth, placeholders for agents and users.
 3. Stage 4: OpenSCAP scan with a pass threshold, report to COS, cleanup before snapshot.
@@ -301,3 +342,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | v1.0.3 verified: Tencent CloudinitConfig passes, `cloud.cfg` installed as designed, cloud-init uses ConfigDrive in local mode, SSH key login and `sudo` work. |
 | 2026-12-05 | OpenSCAP on v1.0.3: L1 300 pass / 8 fail, L2 328 pass / 93 fail. L2 gap grouped in section 5. |
 | 2026-12-05 | L1 fixes started: v1.0.4 adds `sequoia-sq`. World-writable files traced to Tencent agents installed at launch; test CVM now disables them. Root password max age identified. |
+| 2026-12-05 | v1.0.5: CIS L1 fixes in the build (skel 0640, GRUB password from SSM, journald only with rsyslog masked, systemd-journal-remote, AllowGroups wheel sshusers, root max age via cis-instance.service). Exception register started (E-01 Tencent agents). |

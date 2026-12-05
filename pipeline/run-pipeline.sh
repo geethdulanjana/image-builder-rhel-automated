@@ -49,6 +49,19 @@ if [[ -n ${TMPADMIN_PW_SECRET:-} ]]; then
   fi
 fi
 
+# GRUB boot loader password hash (CIS). Never printed.
+if [[ -n ${GRUB2_PW_SECRET:-} ]]; then
+  GRUB2_PW_HASH=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" \
+    --SecretName "$GRUB2_PW_SECRET" --VersionId v1 2>/dev/null | jq -r '.SecretString // empty' || true)
+  if [[ $GRUB2_PW_HASH == grub.pbkdf2.sha512.* ]]; then
+    export GRUB2_PW_HASH
+    echo "GRUB password: PBKDF2 hash loaded from SSM"
+  else
+    unset GRUB2_PW_HASH
+    echo "WARNING: no valid grub.pbkdf2.sha512 hash in SSM secret $GRUB2_PW_SECRET (v1); image will have no GRUB password" >&2
+  fi
+fi
+
 if [[ -n ${TMPADMIN_SSH_KEY:-} ]]; then
   echo "tmpadmin login: key ${TMPADMIN_SSH_KEY:0:20}... (private key in SSM)"
 else

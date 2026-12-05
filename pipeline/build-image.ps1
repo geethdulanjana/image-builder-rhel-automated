@@ -63,22 +63,30 @@ function Invoke-Api([string]$Method, [string]$Path, [string]$Body = $null) {
     }
 }
 
-# Fill placeholders: script/unit contents (LF endings, since they run on Linux) and the dry-run user.
+# Fill placeholders (same rules as build-image.sh), then base64-encode file bodies:
+#   "@file:<path>" -> pipeline\files\<path> (LF endings), "__GRUB2_USER_CFG__" -> $env:GRUB2_PW_HASH
 function Get-Request([string]$Path) {
     $req  = Get-Content -Raw -Path $Path | ConvertFrom-Json
-    $sh   = (Get-Content -Raw -Path (Join-Path $Dir 'files\ds-activate.sh')) -replace "`r`n", "`n"
-    $unit = (Get-Content -Raw -Path (Join-Path $Dir 'files\ds-activate.service')) -replace "`r`n", "`n"
-    $ccfg = (Get-Content -Raw -Path (Join-Path $Dir 'files\cloud.cfg')) -replace "`r`n", "`n"
+    $grub = "$env:GRUB2_PW_HASH".Trim()
 
-    foreach ($f in $req.customizations.files) {
-        if     ($f.data -eq '__DS_ACTIVATE_SH__')      { $f.data = $sh }
-        elseif ($f.data -eq '__DS_ACTIVATE_SERVICE__') { $f.data = $unit }
-        elseif ($f.data -eq '__CLOUD_CFG__')           { $f.data = $ccfg }
-        # Base64 so the Red Hat Akamai filter does not block config/script text.
-        if ($f.data -is [string] -and -not $f.PSObject.Properties['data_encoding']) {
-            $f.data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($f.data))
-            $f | Add-Member -NotePropertyName data_encoding -NotePropertyValue 'base64'
+    if ($req.customizations.files) {
+        $files = @()
+        foreach ($f in @($req.customizations.files)) {
+            if ($f.data -is [string] -and $f.data.StartsWith('@file:')) {
+                $src = Join-Path $Dir ('files\' + $f.data.Substring(6).Replace('/', '\'))
+                if (-not (Test-Path $src)) { throw "render: missing $src" }
+                $f.data = (Get-Content -Raw -Path $src) -replace "`r`n", "`n"
+            } elseif ($f.data -eq '__GRUB2_USER_CFG__') {
+                if (-not $grub) { Write-Warning 'GRUB2_PW_HASH not set; building without a GRUB password'; continue }
+                $f.data = "GRUB2_PASSWORD=$grub`n"
+            }
+            if ($f.data -is [string] -and -not $f.PSObject.Properties['data_encoding']) {
+                $f.data = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($f.data))
+                $f | Add-Member -NotePropertyName data_encoding -NotePropertyValue 'base64'
+            }
+            $files += $f
         }
+        $req.customizations.files = $files
     }
 
     $key = "$env:TMPADMIN_SSH_KEY".Trim()
@@ -92,13 +100,13 @@ function Get-Request([string]$Path) {
     }
     $req
 }
-
 switch ($Command) {
 
     'render' {
         if (-not $Arg1) { throw 'usage: .\build-image.ps1 render <request.json>' }
         $copy = (Get-Request $Arg1 | ConvertTo-Json -Depth 20) | ConvertFrom-Json   # deep copy
         foreach ($u in @($copy.customizations.users)) { if ($u -and $u.password) { $u.password = '***' } }
+        foreach ($f in @($copy.customizations.files)) { if ($f -and $f.path -eq '/boot/grub2/user.cfg') { $f.data = '***' } }
         $copy | ConvertTo-Json -Depth 20
     }
 

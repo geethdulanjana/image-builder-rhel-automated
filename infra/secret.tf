@@ -21,3 +21,14 @@ resource "tencentcloud_ssm_secret" "tmpadmin_pw_hash" {
   recovery_window_in_days = 0
   tags                    = local.common_tags
 }
+# GRUB boot loader password hash (CIS L1 "Set Boot Loader Password in grub2").
+# Terraform creates ONLY the container. Add the value by hand as version v1:
+#   grub2-mkpasswd-pbkdf2      (on the builder; copy the part starting grub.pbkdf2.sha512.)
+# The plain password goes to the team password vault, never to Git or SSM.
+resource "tencentcloud_ssm_secret" "grub_pw_hash" {
+  secret_name             = "${local.name_prefix}-grub-pw-hash"
+  description             = "GRUB2 PBKDF2 password hash baked into images. Value set manually (version v1)."
+  is_enabled              = true
+  recovery_window_in_days = 0
+  tags                    = local.common_tags
+}
