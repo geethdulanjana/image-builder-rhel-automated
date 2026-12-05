@@ -68,7 +68,7 @@
         mode: "0750"
 
     - name: Normalise line endings in the scripts
-      ansible.builtin.shell: sed -i 's/\r$//' *.sh files/* && chmod +x *.sh
+      ansible.builtin.shell: sed -i 's/\r$//' *.sh && find files -type f -exec sed -i 's/\r$//' {} + && chmod +x *.sh
       args:
         chdir: "{{ pipeline_dir }}"
       changed_when: false

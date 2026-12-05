@@ -69,7 +69,8 @@ else
 fi
 
 chmod -R go-w "$DIR"
-sed -i 's/\r$//' "$DIR"/*.sh "$DIR"/files/* 2>/dev/null || true
+sed -i 's/\r$//' "$DIR"/*.sh 2>/dev/null || true
+find "$DIR/files" -type f -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 chmod +x "$DIR"/*.sh
 
 install -d -m 0750 /var/log/image-pipeline

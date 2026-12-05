@@ -305,6 +305,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | COS `SignatureDoesNotMatch` | coscli treats config keys as encrypted | coscli `CvmRole` mode (no keys in the file) |
 | `InvalidImageOsType.Unsupported` for `RedHat` | Tencent's name is `Redhat` | Exact name/version check against `DescribeImportImageOs`, before the build |
 | ImportImage "无法识别url" (URL not recognised) | Private bucket, plain URL | Pre-signed URL (6 h), signature never logged |
+| Line-ending step failed: `sed: couldn't edit files/skel` | `sed files/*` hit the new `files/skel/` directory | `find files -type f` |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
