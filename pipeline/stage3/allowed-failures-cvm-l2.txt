@@ -1,0 +1,8 @@
+# CIS L2 rules allowed to fail in the golden image scan gate (written exceptions in
+# docs/PROGRESS.md). One XCCDF rule id per line; text after # is a comment.
+# Any other failing rule stops the pipeline.
+xccdf_org.ssgproject.content_rule_grub2_password                              # E-03
+xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled      # E-02
+xccdf_org.ssgproject.content_rule_auditd_data_disk_full_action                # E-05
+xccdf_org.ssgproject.content_rule_auditd_data_retention_admin_space_left_action # E-05
+xccdf_org.ssgproject.content_rule_auditd_data_retention_max_log_file_action   # E-06

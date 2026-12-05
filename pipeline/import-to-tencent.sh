@@ -7,6 +7,7 @@
 # Usage:
 #   ./import-to-tencent.sh check-os
 #   ./import-to-tencent.sh upload <file.qcow2>
+#   ./import-to-tencent.sh put    <file> <cos-key>   # any file, e.g. scan reports
 #   ./import-to-tencent.sh import <file.qcow2>      # ImportImage (needs upload first)
 #   ./import-to-tencent.sh wait   <image-name>
 #   ./import-to-tencent.sh run    <file.qcow2>      # check-os + upload + import + wait
@@ -154,6 +155,19 @@ cmd_upload() {
   log "upload done"
 }
 
+# put <local-file> <cos-key>: upload any file (used for scan reports)
+cmd_put() {
+  local f=${1:?usage: put <file> <cos-key>} key=${2:?usage: put <file> <cos-key>}
+  [[ -f $f ]] || die "file not found: $f"
+  : "${COS_BUCKET:?set COS_BUCKET}"
+  need coscli
+  write_cos_cfg
+  install -d -m 0750 /var/log/image-pipeline/coscli
+  (cd /var/log/image-pipeline/coscli && coscli cp "$f" "cos://$COS_BUCKET/$key" -c "$COS_CFG" >/dev/null) \
+    || die "COS upload failed: $key"
+  log "uploaded cos://$COS_BUCKET/$key"
+}
+
 cmd_import() {
   local f=${1:?usage: import <file.qcow2>}
   : "${COS_BUCKET:?set COS_BUCKET}"
@@ -208,6 +222,7 @@ cmd_run() {
 case ${1:-} in
   check-os) cmd_check_os ;;
   upload)   shift; cmd_upload "$@" ;;
+  put)      shift; cmd_put "$@" ;;
   import)   shift; cmd_import "$@" ;;
   wait)     shift; cmd_wait "$@" ;;
   run)      shift; cmd_run "$@" ;;

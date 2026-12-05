@@ -13,6 +13,8 @@ Design and status: [../docs/PROGRESS.md](../docs/PROGRESS.md).
 | `request-*.json` | Base image definitions (`request-rhel10-cvm.json` L1, `request-rhel10-cvm-l2.json` L2, `request-rhel9-tke.json`). Bump `image_name` version on every change. |
 | `files/` | Files baked into the image, referenced from requests as `"data": "@file:<path>"`: `cloud.cfg`, `skel/*` (0640 dotfiles), `sshd-cis-allowgroups.conf`, `cis-instance.service`. `ds-activate.*` is kept for Stage 3. |
 | `tat-invoke.sh` | Optional: start the TAT command from a shell and wait for the result. |
+| `golden.sh` | Stages 3-5: temp CVM from a base image, `stage3/` steps via TAT, scan gate, cleanup, CreateImage (TAT command `run-golden`). |
+| `stage3/` | Steps run on the temp CVM as root (`10-disk`, `20-agents`, `30-users`, `40-hardening`, `80-scan`, `90-cleanup`) and the allowed-failures lists per variant. |
 
 ## Normal use: TAT
 

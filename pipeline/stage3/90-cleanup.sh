@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Stage 4: remove instance identity and build traces before the snapshot.
+# Runs on the temp CVM as root via TAT, after the scan gate passed.
+set -uo pipefail
+echo "== temporary build user"
+userdel -r tmpadmin 2>/dev/null && echo "tmpadmin removed" || echo "tmpadmin not present"
+rm -f /etc/sudoers.d/90-cloud-init-users
+
+echo "== agent identities"
+# Deep Security / SOC agents: reset per vendor instructions here (see 20-agents.sh).
+
+echo "== cloud-init and per-instance state"
+cloud-init clean --logs --seed
+rm -f /etc/ssh/ssh_host_*
+truncate -s 0 /etc/machine-id
+rm -f /var/lib/systemd/random-seed /etc/uuid
+
+echo "== logs, history, temp files"
+rm -rf /root/scan /root/.bash_history /tmp/* /tmp/.[!.]* /var/tmp/* /var/tmp/.[!.]* 2>/dev/null
+find /var/log -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*-[0-9]*' \) -delete
+find /var/log -type f -exec truncate -s 0 {} +
+journalctl --rotate >/dev/null 2>&1; journalctl --vacuum-time=1s >/dev/null 2>&1
+dnf clean all >/dev/null 2>&1
+
+echo "== AIDE database (last, so it matches the golden image)"
+aide --init >/dev/null && mv -f /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz && echo "aide db created"
+sync
+echo "cleanup done"

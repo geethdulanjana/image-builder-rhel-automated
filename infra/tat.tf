@@ -35,3 +35,45 @@ resource "tencentcloud_tat_command" "run_pipeline" {
     value = "terraform"
   }
 }
+# TAT command for stages 3-5 (golden image). Launches a temp CVM from the newest
+# base image, runs pipeline/stage3 steps through TAT, scan gate, cleanup,
+# CreateImage, terminates the temp CVM. See docs/stage3-design.md.
+resource "tencentcloud_tat_command" "run_golden" {
+  command_name       = "${local.name_prefix}-run-golden"
+  description        = "git pull, then build a golden image from a base image (variant=cvm-l2|cvm, base_image=latest|img-..., keep_on_fail=0|1)."
+  command_type       = "SHELL"
+  username           = "root"
+  working_directory  = "/opt/image-pipeline"
+  timeout            = 10800
+  enable_parameter   = true
+  default_parameters = jsonencode({ variant = "cvm-l2", base_image = "latest", keep_on_fail = "0" })
+  content            = <<-EOT
+    #!/bin/bash
+    set -euo pipefail
+    export PATH=/usr/local/bin:/usr/bin:$PATH HOME=/root
+    REPO='${var.pipeline_repo_url}'
+    REF='${var.pipeline_ref}'
+    D=/opt/image-pipeline/repo
+    [ -d "$D/.git" ] || git clone "$REPO" "$D"
+    git -C "$D" fetch --depth 1 origin "$REF"
+    git -C "$D" checkout -q -f FETCH_HEAD
+    export GIT_COMMIT=$(git -C "$D" rev-parse --short HEAD)
+    echo "pipeline commit: $GIT_COMMIT"
+    export REGION='${var.region}'
+    export ZONE='${var.subnets[var.builder_az_key].availability_zone}'
+    export VPC_ID='${module.vpc.vpc_id}'
+    export SUBNET_ID='${module.vpc.private_subnet_ids[local.builder_subnet_name]}'
+    export SG_ID='${module.security_groups.security_group_ids["builder"]}'
+    export KEY_ID='${module.ssh_keypair.key_id}'
+    export SSH_KEY_SECRET='${module.ssh_keypair.ssm_secret_name}'
+    export SSH_KEY_VERSION='${module.ssh_keypair.ssm_secret_version_id}'
+    export COS_BUCKET='${module.cos_images.bucket_name}'
+    export TAGS_JSON='${jsonencode([for k, v in local.common_tags : { Key = k, Value = v }])}'
+    exec bash "$D/pipeline/golden.sh" "{{variant}}" "{{base_image}}" "{{keep_on_fail}}"
+  EOT
+
+  tags {
+    key   = "ManagedBy"
+    value = "terraform"
+  }
+}

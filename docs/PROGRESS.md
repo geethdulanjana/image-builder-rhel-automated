@@ -60,9 +60,9 @@ flowchart LR
 |---|---|---|
 | 1 | Build the base qcow2 with Red Hat Image Builder | **Done, automated** |
 | 2 | Upload to COS, import as a Tencent custom image | **Done, automated** |
-| 3 | Temp CVM: SOC agents, OS team users, extra hardening | **Design in review** ([stage3-design.md](stage3-design.md)); agents/users as placeholders |
-| 4 | OpenSCAP scan gate, cleanup before snapshot | Not started |
-| 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | Not started |
+| 3 | Temp CVM: SOC agents, OS team users, extra hardening | **Built, first run pending** ([stage3-design.md](stage3-design.md)); disk layout done, agents/users/hardening placeholders |
+| 4 | OpenSCAP scan gate, cleanup before snapshot | **Built, first run pending** (`stage3/80-scan.sh`, `90-cleanup.sh`) |
+| 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | **Built, first run pending** (`golden.sh`) |
 | 6 | Share to Non-Prod, test, approve, share to Prod, SCP | Not started |
 
 ## 3. What is built
@@ -409,3 +409,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | auditd disk-full decision: alert only (exception E-05). L2 v1.0.4 adds `cis-auditd-alert-only.service` (admin_space_left_action and disk_full_action = syslog). |
 | 2026-12-05 | Owner decision: rotate audit logs (exception E-06, `num_logs = 800`, ~6.4 GiB cap). Unit renamed `cis-auditd-exceptions.service` (E-05 + E-06). Expected L2 v1.0.4: 418 pass / 5 fail. |
 | 2026-12-05 | **L2 v1.0.4 verified** (first boot): auditd exceptions applied, CIS L2 418 pass / 5 fail, all written exceptions. L2 base image steps 1-4 done. |
+| 2026-12-05 | Stages 3-5 built: `pipeline/golden.sh`, `pipeline/stage3/` (disk 50 GB split, placeholders, scan gate, cleanup), TAT command `run-golden`, COS `reports/` 365 days, CAM tag permissions. |

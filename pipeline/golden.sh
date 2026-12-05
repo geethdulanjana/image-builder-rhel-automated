@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# Stages 3-5: build a golden image from a CIS base image. Runs on the builder CVM
+# (TAT command <prefix>-run-golden). Design: docs/stage3-design.md
+#
+#   ./golden.sh <cvm-l2|cvm> [base_image: latest|img-xxxxxxxx] [keep_on_fail: 0|1]
+#
+# Flow: RunInstances (temp CVM from the base image) -> wait for TAT agent and
+# cloud-init -> stage3/NN-*.sh via TAT as root -> 80-scan.sh gate -> copy reports
+# (SSH as tmpadmin) to COS -> 90-cleanup.sh -> StopInstances -> CreateImage ->
+# wait NORMAL -> TerminateInstances (always, unless keep_on_fail=1 after a failure).
+#
+# Environment (exported by the TAT command from Terraform):
+#   REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET SSH_KEY_SECRET SSH_KEY_VERSION
+#   TAGS_JSON  JSON list of {"Key","Value"} (organisation tags)
+#   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [50]; DISK_TYPE [CLOUD_BSSD]
+set -euo pipefail
+export HOME=${HOME:-/root}
+export PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:$PATH
+DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+VARIANT=${1:?usage: $0 <cvm-l2|cvm> [latest|img-xxxxxxxx] [keep_on_fail 0|1]}
+BASE=${2:-latest}
+KEEP=${3:-0}
+for v in REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET SSH_KEY_SECRET SSH_KEY_VERSION; do
+  [[ -n ${!v:-} ]] || { echo "ERROR: $v is not set" >&2; exit 2; }
+done
+INSTANCE_TYPE=${INSTANCE_TYPE:-SA5.MEDIUM4}
+DISK_GB=${DISK_GB:-50}
+DISK_TYPE=${DISK_TYPE:-CLOUD_BSSD}
+TAGS_JSON=${TAGS_JSON:-[]}
+
+case $VARIANT in
+  cvm-l2) BASE_PREFIX=rhel10-cvm-cis-l2-; CIS=cis-l2; GOLD_PREFIX=rhel10.2-cvm-cis-l2-golden
+          PROFILE=xccdf_org.ssgproject.content_profile_cis ;;
+  cvm)    BASE_PREFIX=rhel10-cvm-cis-l1-; CIS=cis-l1; GOLD_PREFIX=rhel10.2-cvm-cis-l1-golden
+          PROFILE=xccdf_org.ssgproject.content_profile_cis_server_l1 ;;
+  *) echo "ERROR: variant must be cvm-l2 or cvm" >&2; exit 2 ;;
+esac
+DS=ssg-rhel10-ds.xml
+ALLOWED_FILE=$DIR/stage3/allowed-failures-$VARIANT.txt
+[[ -f $ALLOWED_FILE ]] || { echo "ERROR: missing $ALLOWED_FILE" >&2; exit 2; }
+ALLOWED_B64=$(base64 -w0 "$ALLOWED_FILE")
+
+log() { echo "$(date -u +%T)  $*"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+cvm() { tccli cvm "$1" --use-cvm-role --region "$REGION" "${@:2}"; }
+tat() { tccli tat "$1" --use-cvm-role --region "$REGION" "${@:2}"; }
+ids() { jq -cn --arg i "$1" '[$i]'; }
+
+INSTANCE_ID=""; KEYFILE=""; OK=0
+cleanup() {
+  [[ -n $KEYFILE ]] && rm -f "$KEYFILE"
+  [[ -n $INSTANCE_ID ]] || return 0
+  if [[ $OK != 1 && $KEEP == 1 ]]; then
+    log "keep_on_fail=1: temp CVM $INSTANCE_ID kept for debugging. Terminate it when done."
+  else
+    log "terminating temp CVM $INSTANCE_ID"
+    cvm TerminateInstances --InstanceIds "$(ids "$INSTANCE_ID")" >/dev/null \
+      || log "WARNING: terminate failed; remove $INSTANCE_ID by hand"
+  fi
+}
+trap cleanup EXIT
+
+# --- base image ---------------------------------------------------------------
+if [[ $BASE == latest ]]; then
+  BASE_ID=$(cvm DescribeImages --Filters '[{"Name":"image-type","Values":["PRIVATE_IMAGE"]}]' --Limit 100 \
+    | jq -r --arg p "$BASE_PREFIX" '[.ImageSet[] | select((.ImageName | startswith($p)) and .ImageState == "NORMAL")]
+                                    | sort_by(.CreatedTime) | last | .ImageId // empty')
+else
+  BASE_ID=$BASE
+fi
+[[ $BASE_ID == img-* ]] || die "no NORMAL base image found for prefix $BASE_PREFIX"
+BASE_NAME=$(cvm DescribeImages --ImageIds "$(ids "$BASE_ID")" | jq -r '.ImageSet[0].ImageName // empty')
+[[ $BASE_NAME == "$BASE_PREFIX"* ]] || die "$BASE_ID ($BASE_NAME) is not a $VARIANT base image"
+BASE_VER=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' <<<"$BASE_NAME" | head -1 || true)
+STAMP=$(date -u +%Y%m%d%H%M)
+GOLD_NAME="$GOLD_PREFIX-${BASE_VER:-v0}-$STAMP"
+RDIR=/opt/image-pipeline/reports/$GOLD_NAME
+mkdir -p "$RDIR"
+log "variant=$VARIANT base=$BASE_ID ($BASE_NAME) golden=$GOLD_NAME commit=${GIT_COMMIT:-unknown}"
+
+TAGS=$(jq -c --arg b "$BASE_ID" --arg p "$CIS" --arg c "${GIT_COMMIT:-unknown}" --arg d "$(date -u +%FT%TZ)" \
+  '. + [{Key:"BaseImage",Value:$b},{Key:"CISProfile",Value:$p},{Key:"GitCommit",Value:$c},
+        {Key:"BuildDate",Value:$d},{Key:"Pipeline",Value:"golden-image"}]' <<<"$TAGS_JSON")
+
+# --- temp CVM -----------------------------------------------------------------
+log "launching temp CVM ($INSTANCE_TYPE, ${DISK_GB} GB, no public IP, no Tencent monitor/security agents)"
+INSTANCE_ID=$(cvm RunInstances \
+  --InstanceChargeType POSTPAID_BY_HOUR \
+  --Placement "$(jq -cn --arg z "$ZONE" '{Zone:$z}')" \
+  --ImageId "$BASE_ID" --InstanceType "$INSTANCE_TYPE" \
+  --SystemDisk "$(jq -cn --arg t "$DISK_TYPE" --argjson s "$DISK_GB" '{DiskType:$t,DiskSize:$s}')" \
+  --VirtualPrivateCloud "$(jq -cn --arg v "$VPC_ID" --arg s "$SUBNET_ID" '{VpcId:$v,SubnetId:$s}')" \
+  --InternetAccessible '{"InternetMaxBandwidthOut":0,"PublicIpAssigned":false}' \
+  --SecurityGroupIds "$(ids "$SG_ID")" \
+  --LoginSettings "$(jq -cn --arg k "$KEY_ID" '{KeyIds:[$k]}')" \
+  --EnhancedService '{"SecurityService":{"Enabled":false},"MonitorService":{"Enabled":false},"AutomationService":{"Enabled":true}}' \
+  --InstanceName "golden-tmp-$VARIANT-$STAMP" \
+  --TagSpecification "$(jq -cn --argjson t "$TAGS" '[{ResourceType:"instance",Tags:$t}]')" \
+  | jq -r '.InstanceIdSet[0] // empty')
+[[ $INSTANCE_ID == ins-* ]] || die "RunInstances returned no instance id"
+log "temp CVM $INSTANCE_ID"
+
+for i in $(seq 1 60); do
+  st=$(cvm DescribeInstances --InstanceIds "$(ids "$INSTANCE_ID")" | jq -r '.InstanceSet[0].InstanceState // "PENDING"')
+  [[ $st == RUNNING ]] && break
+  [[ $st == LAUNCH_FAILED ]] && die "instance launch failed"
+  sleep 10
+done
+[[ $st == RUNNING ]] || die "instance not RUNNING after 10 min (state $st)"
+IP=$(cvm DescribeInstances --InstanceIds "$(ids "$INSTANCE_ID")" | jq -r '.InstanceSet[0].PrivateIpAddresses[0]')
+log "RUNNING, private IP $IP; waiting for the TAT agent"
+for i in $(seq 1 90); do
+  ag=$(tat DescribeAutomationAgentStatus --InstanceIds "$(ids "$INSTANCE_ID")" 2>/dev/null \
+       | jq -r '.AutomationAgentSet[0].AgentStatus // empty' || true)
+  [[ $ag == Online ]] && break
+  sleep 10
+done
+[[ $ag == Online ]] || die "TAT agent not Online after 15 min"
+
+# --- run a script on the temp CVM as root through TAT --------------------------
+# tat_run <name> <file> [timeout]; prints the output; returns non-zero unless SUCCESS
+tat_run() {
+  local name=$1 file=$2 timeout=${3:-1800} content inv r st code out
+  content=$({ printf '#!/bin/bash\n'
+              printf 'export PROFILE=%q DS=%q ALLOWED_B64=%q\n' "$PROFILE" "$DS" "$ALLOWED_B64"
+              cat "$file"; } | base64 -w0)
+  inv=$(tat RunCommand --Content "$content" --InstanceIds "$(ids "$INSTANCE_ID")" --CommandType SHELL \
+        --Username root --WorkingDirectory /root --Timeout "$timeout" --CommandName "golden-$name" \
+        | jq -r '.InvocationId // empty')
+  [[ -n $inv ]] || { log "step $name: RunCommand failed"; return 1; }
+  log "step $name: invocation $inv"
+  while :; do
+    sleep 10
+    r=$(tat DescribeInvocationTasks --HideOutput false \
+          --Filters "$(jq -cn --arg i "$inv" '[{Name:"invocation-id",Values:[$i]}]')")
+    st=$(jq -r '.InvocationTaskSet[0].TaskStatus // "PENDING"' <<<"$r")
+    case $st in PENDING|DELIVERING|DELIVER_DELAYED|RUNNING|CANCELLING) continue ;; esac
+    break
+  done
+  code=$(jq -r '.InvocationTaskSet[0].TaskResult.ExitCode // "?"' <<<"$r")
+  out=$(jq -r '.InvocationTaskSet[0].TaskResult.Output // ""' <<<"$r" | base64 -d 2>/dev/null || true)
+  echo "----- $name ($st, exit $code)"; echo "$out"; echo "-----"
+  printf '%s\n' "$out" > "$RDIR/step-$name.log"
+  [[ $st == SUCCESS ]]
+}
+
+log "waiting for cloud-init to finish"
+printf 'cloud-init status --wait >/dev/null 2>&1 || true\ncloud-init status --long || true\nsystemctl is-system-running || true\n' > "$RDIR/.wait.sh"
+tat_run 00-wait "$RDIR/.wait.sh" 1800 || die "cloud-init wait failed"
+rm -f "$RDIR/.wait.sh"
+
+for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
+  name=$(basename "$f" .sh)
+  tat_run "$name" "$f" 3600 || die "step $name failed"
+done
+
+SCAN_OK=1
+tat_run 80-scan "$DIR/stage3/80-scan.sh" 3600 || SCAN_OK=0
+
+# --- reports: fetch over SSH as tmpadmin, store in COS --------------------------
+KEYFILE=$(mktemp /dev/shm/golden-key.XXXXXX); chmod 600 "$KEYFILE"
+tccli ssm GetSecretValue --use-cvm-role --region "$REGION" --SecretName "$SSH_KEY_SECRET" \
+  --VersionId "$SSH_KEY_VERSION" | jq -r .SecretString > "$KEYFILE"
+SSHOPT=(-i "$KEYFILE" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15 -o LogLevel=ERROR)
+if scp "${SSHOPT[@]}" "tmpadmin@$IP:scan-reports/*" "$RDIR/"; then
+  log "scan reports copied to $RDIR"
+else
+  log "WARNING: could not copy scan reports over SSH"
+  [[ $SCAN_OK == 1 ]] && die "scan passed but reports could not be copied; not creating an image without evidence"
+fi
+rm -f "$KEYFILE"; KEYFILE=""
+for f in "$RDIR"/*; do
+  [[ -f $f ]] && "$DIR/import-to-tencent.sh" put "$f" "reports/$GOLD_NAME/$(basename "$f")" >/dev/null
+done
+log "reports in cos://$COS_BUCKET/reports/$GOLD_NAME/"
+[[ $SCAN_OK == 1 ]] || die "scan gate failed (see summary.txt in the reports)"
+
+# --- cleanup, snapshot ----------------------------------------------------------
+tat_run 90-cleanup "$DIR/stage3/90-cleanup.sh" 3600 || die "cleanup failed"
+
+log "stopping temp CVM"
+cvm StopInstances --InstanceIds "$(ids "$INSTANCE_ID")" --StopType SOFT_FIRST --StoppedMode KEEP_CHARGING >/dev/null
+for i in $(seq 1 60); do
+  st=$(cvm DescribeInstances --InstanceIds "$(ids "$INSTANCE_ID")" | jq -r '.InstanceSet[0].InstanceState')
+  [[ $st == STOPPED ]] && break
+  sleep 10
+done
+[[ $st == STOPPED ]] || die "instance not STOPPED after 10 min (state $st)"
+
+log "CreateImage $GOLD_NAME"
+GOLD_ID=$(cvm CreateImage --InstanceId "$INSTANCE_ID" --ImageName "$GOLD_NAME" \
+  --ImageDescription "$CIS golden from $BASE_ID" \
+  --TagSpecification "$(jq -cn --argjson t "$TAGS" '[{ResourceType:"image",Tags:$t}]')" \
+  | jq -r '.ImageId // empty')
+if [[ -z $GOLD_ID ]]; then
+  sleep 20
+  GOLD_ID=$(cvm DescribeImages --Filters "$(jq -cn --arg n "$GOLD_NAME" '[{Name:"image-name",Values:[$n]}]')" \
+            | jq -r '.ImageSet[0].ImageId // empty')
+fi
+[[ $GOLD_ID == img-* ]] || die "CreateImage returned no image id"
+for i in $(seq 1 120); do
+  st=$(cvm DescribeImages --ImageIds "$(ids "$GOLD_ID")" | jq -r '.ImageSet[0].ImageState // "CREATING"')
+  log "image $GOLD_ID: $st"
+  [[ $st == NORMAL ]] && break
+  [[ $st == CREATEFAILED ]] && die "CreateImage failed"
+  sleep 30
+done
+[[ $st == NORMAL ]] || die "image not NORMAL after 60 min"
+
+jq -n --arg g "$GOLD_ID" --arg n "$GOLD_NAME" --arg b "$BASE_ID" --arg bn "$BASE_NAME" --arg v "$VARIANT" \
+  --arg c "${GIT_COMMIT:-unknown}" --arg s "$(head -2 "$RDIR/summary.txt" 2>/dev/null | tail -1)" \
+  '{golden_image:$g,golden_name:$n,base_image:$b,base_name:$bn,variant:$v,commit:$c,scan:$s}' > "$RDIR/build.json"
+"$DIR/import-to-tencent.sh" put "$RDIR/build.json" "reports/$GOLD_NAME/build.json" >/dev/null
+OK=1
+log "GOLDEN IMAGE READY: $GOLD_ID ($GOLD_NAME)"

@@ -50,3 +50,7 @@ output "tmpadmin_pw_secret_name" {
 output "grub_pw_secret_name" {
   value = tencentcloud_ssm_secret.grub_pw_hash.secret_name
 }
+
+output "tat_golden_command_id" {
+  value = tencentcloud_tat_command.run_golden.id
+}

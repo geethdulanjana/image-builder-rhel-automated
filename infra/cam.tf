@@ -36,6 +36,11 @@ module "cam" {
               "name/vpc:DescribeVpcs",
               "name/vpc:DescribeSubnets",
               "name/vpc:DescribeSecurityGroups",
+              # Tags on temp CVMs and golden images (RunInstances / CreateImage TagSpecification)
+              "name/tag:TagResources",
+              "name/tag:AttachResourcesTag",
+              "name/tag:GetResourceTags",
+              "name/tag:DescribeResourceTagsByResourceIds",
               "name/finance:trade",
             ]
             resource = ["*"]

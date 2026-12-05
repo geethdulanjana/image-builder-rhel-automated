@@ -95,3 +95,9 @@ variable "pipeline_ref" {
   type        = string
   default     = "main"
 }
+
+variable "cos_report_expiry_days" {
+  description = "Keep golden-image scan reports in COS for this many days."
+  type        = number
+  default     = 365
+}
