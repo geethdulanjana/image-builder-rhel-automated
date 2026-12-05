@@ -269,6 +269,13 @@ baked into the image that runs after cloud-init on every boot.
   `grub.pbkdf2.sha512...` part. The plain password goes to the team password vault.
 - Recovery: from the Tencent console (VNC), press `e` at the GRUB menu, enter `root`
   and the vault password.
+- Boot impact: none for normal boots. RHEL boot entries are marked unrestricted
+  (`grub_arg --unrestricted` in `/boot/loader/entries/*.conf`), so the password only
+  protects editing entries and the GRUB command line. Tencent operations (start, stop,
+  reboot, resize, snapshot, CreateImage, password reset through the agent, rescue mode)
+  do not use the GRUB menu and are not affected. Kernel updates create entries with the
+  same flag. Only a broken GRUB config that drops to the `grub>` prompt would need the
+  password; use Tencent rescue mode or the vault password then.
 - Rotation: new hash as a new SSM version, update the version the pipeline reads, rebuild.
   Running instances keep the old password until `/boot/grub2/user.cfg` is replaced.
 
