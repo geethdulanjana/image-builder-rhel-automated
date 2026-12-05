@@ -27,9 +27,9 @@ sequenceDiagram
   participant COS
 
   Op->>B: TAT run-golden (variant, base_image)
-  B->>CVM: RunInstances (base image, az1, no public IP, Cloud Monitor + Cloud Security ON)
+  B->>CVM: RunInstances (base image, az1, no public IP, Cloud Monitor ON, Cloud Security OFF)
   B->>CVM: wait RUNNING + TAT agent online
-  B->>T: TAT: 10-disk, 15-tencent-agents (wait), 20-agents, 30-users, 40-hardening (as root)
+  B->>T: TAT: 10-disk, 15-tencent-agents (Cloud Monitor wait), 20-agents, 30-users, 40-hardening (as root)
   B->>T: TAT: 80-scan (OpenSCAP L1, gate on allowed exceptions)
   B->>T: SSH as tmpadmin: copy scan reports
   B->>COS: upload reports/<image-name>/
@@ -48,7 +48,7 @@ sequenceDiagram
 | Scan reports | Copied with `scp` as `tmpadmin` **before** cleanup, stored in COS `reports/<image-name>/` | TAT output is capped at 24 KB; the temp CVM has no COS credentials. |
 | Scan gate | Fail if any rule of the variant's profile fails that is not in `pipeline/stage3/allowed-failures-<variant>.txt`. `cvm-l2`: E-02, E-03, E-05 (2 rules), E-06. `cvm`: E-02, E-03. | Exceptions are explicit and reviewed in Git. |
 | Scan timing | Scan after all changes, just before cleanup | Cleanup only removes things (temp user, state); it cannot add CIS failures. |
-| Tencent Cloud Monitor and Cloud Security agents | **Baked into the golden image** (owner decision, option B). The temp CVM is launched with MonitorService and SecurityService enabled. Tencent installs **Cloud Monitor** at launch; it does **not** auto-install **Cloud Security (CWP)** on this image (first run: no attempt). `15-tencent-agents.sh` then runs the CWP console install command with the account install key from SSM (`rhel-img-pipeline-shared-cwp-install-key`, v1) and fails if either agent is not running. The base image stays without them. | Agents present from first boot however an instance is launched. Their world-writable files fail one CIS rule: exception E-01, in the allowed list. They register with the instance id from metadata; `/etc/uuid` is removed in cleanup. |
+| Tencent agents | **Cloud Monitor: baked in.** The temp CVM is launched with MonitorService enabled; Tencent installs it; `15-tencent-agents.sh` waits until it runs. It uses each instance's own metadata (no key), so clones report to their own account. **Cloud Security (CWP): not installed** (see section 4b). | Cloud Monitor needed for OS metrics and the `/var/log/audit` alarm (E-05/E-06). Its world-writable files: E-01. |
 | Disk layout | Golden image on a **50 GB** disk. `10-disk.sh` grows the LVM partition and PV, then extends `/` to 12 GiB, `/var` to 14 GiB, `/var/log` to 8 GiB (others unchanged; ~0.8 GiB free in the VG). It also installs `grow-rootvg.service`: instances launched with a **larger** disk grow the PV at boot and the extra space stays free in the VG (`lvextend -r` as needed). | Owner decision: use the full 50 GB for the partitions that need it. |
 | Failure handling | Temp CVM terminated on any failure; `keep_on_fail=1` keeps it for debugging | No orphaned paid instances. |
 | Base image selection | Parameter `base_image`: `latest` (newest NORMAL private image named `rhel10-cvm-cis-l1-*`) or an `img-` ID | Normal use needs no ID; a specific ID allows rebuilds. |
@@ -69,9 +69,33 @@ sequenceDiagram
 
 ## 4a. Known risks
 
-- The CWP install key is part of the TAT invocation content for step `15-tencent-agents`, so it is visible in TAT invocation history to CAM users who can read TAT. Restrict TAT read access (E-04).
-- The CWP agent package is downloaded over HTTP (`uo.yd.tencentyun.com`, Tencent internal domain, the URL the CWP console gives) without a published checksum.
+- Cloud Monitor's `stargate` runs `ip`, which inherits stargate's pid/lock files; SELinux
+  denies `ip` writing them (`ifconfig_t` -> `usr_t`/`var_run_t`). Harmless (nothing breaks),
+  but adds audit-log noise. If frequent: a `dontaudit`-only SELinux module.
 
+## 4b. Cloud Security (CWP) agent: why it is not in the golden image
+
+- Tencent auto-installs CWP (YunJing) on its own public images (the builder has it), but
+  **not** on our imported image: no install attempt was seen on the temp CVM.
+- The CWP console's Linux install command works on the image (tested 2026-12-05:
+  version 5.4.4.226, SELinux enforcing, system `running`), but it needs the account's
+  **install key** (`-k=`). The installer saves it as the agent's token.
+- That token ties the agent to the **account that owns the key**. A golden image built in
+  the Central account with the Central key would make every Prod and Non-Prod instance
+  report to the **Central account's** CWP: their own security teams would not see them,
+  licences and alerts would land in Central. (Likely behaviour; not yet tested.)
+- Cloud Monitor has no such key: it reports to the instance's own account.
+
+**Decision (owner, 2026-12-05):** do not install CWP in the golden image for now.
+**Open, for InfoSec:** does the organisation use **CWP multi-account management** (one
+central account seeing all accounts)?
+- Yes: baking CWP with the Central key may be acceptable; the install code exists
+  (git history, commit `ce83d69`, `15-tencent-agents.sh`).
+- No: install CWP at **first boot with the launching account's own key**, passed in user
+  data (same pattern as Deep Security activation). Golden image carries only a small
+  first-boot unit, no key.
+
+The SSM secret `rhel-img-pipeline-shared-cwp-install-key` is kept but not used.
 ## 5. Infra and permission changes
 
 - New TAT command `rhel-img-pipeline-shared-run-golden` (parameters `variant`, `base_image`, `keep_on_fail`).
@@ -89,7 +113,7 @@ sequenceDiagram
 | 3 | Report retention in COS | 365 days (`reports/` lifecycle rule) |
 | 4 | Gate blocks on any failure outside the allowed list | Yes |
 | 5 | Naming and tags | Yes |
-| 6 | Tencent Cloud Monitor / Cloud Security agents | Baked into the golden image (option B); base image unchanged |
+| 6 | Tencent agents | Cloud Monitor baked in. Cloud Security (CWP) **not installed for now**, pending InfoSec answer on CWP multi-account management (section 4b). |
 
 ## 7. How to run
 

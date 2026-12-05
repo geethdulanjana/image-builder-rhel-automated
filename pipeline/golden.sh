@@ -4,8 +4,8 @@
 #
 #   ./golden.sh <cvm-l2|cvm> [base_image: latest|img-xxxxxxxx] [keep_on_fail: 0|1]
 #
-# Flow: RunInstances (temp CVM from the base image, Tencent Cloud Monitor and Cloud
-# Security agents installed by Tencent at launch and baked in) -> wait for TAT agent and
+# Flow: RunInstances (temp CVM from the base image; Tencent Cloud Monitor installed by
+# Tencent at launch and baked in; Cloud Security/CWP not installed, pending decision) -> wait for TAT agent and
 # cloud-init -> stage3/NN-*.sh via TAT as root -> 80-scan.sh gate -> copy reports
 # (SSH as tmpadmin) to COS -> 90-cleanup.sh -> StopInstances -> CreateImage ->
 # wait NORMAL -> TerminateInstances (always, unless keep_on_fail=1 after a failure).
@@ -85,7 +85,7 @@ TAGS=$(jq -c --arg b "$BASE_ID" --arg p "$CIS" --arg c "${GIT_COMMIT:-unknown}" 
         {Key:"BuildDate",Value:$d},{Key:"Pipeline",Value:"golden-image"}]' <<<"$TAGS_JSON")
 
 # --- temp CVM -----------------------------------------------------------------
-log "launching temp CVM ($INSTANCE_TYPE, ${DISK_GB} GB, no public IP, Tencent Cloud Monitor + Cloud Security agents ON, baked into the golden image)"
+log "launching temp CVM ($INSTANCE_TYPE, ${DISK_GB} GB, no public IP, Tencent Cloud Monitor ON (baked in), Cloud Security/CWP OFF (pending decision))"
 INSTANCE_ID=$(cvm RunInstances \
   --InstanceChargeType POSTPAID_BY_HOUR \
   --Placement "$(jq -cn --arg z "$ZONE" '{Zone:$z}')" \
@@ -95,7 +95,7 @@ INSTANCE_ID=$(cvm RunInstances \
   --InternetAccessible '{"InternetMaxBandwidthOut":0,"PublicIpAssigned":false}' \
   --SecurityGroupIds "$(ids "$SG_ID")" \
   --LoginSettings "$(jq -cn --arg k "$KEY_ID" '{KeyIds:[$k]}')" \
-  --EnhancedService '{"SecurityService":{"Enabled":true},"MonitorService":{"Enabled":true},"AutomationService":{"Enabled":true}}' \
+  --EnhancedService '{"SecurityService":{"Enabled":false},"MonitorService":{"Enabled":true},"AutomationService":{"Enabled":true}}' \
   --InstanceName "golden-tmp-$VARIANT-$STAMP" \
   --TagSpecification "$(jq -cn --argjson t "$TAGS" '[{ResourceType:"instance",Tags:$t}]')" \
   | jq -r '.InstanceIdSet[0] // empty')
@@ -152,19 +152,9 @@ printf 'cloud-init status --wait >/dev/null 2>&1 || true\ncloud-init status --lo
 tat_run 00-wait "$RDIR/.wait.sh" 1800 || die "cloud-init wait failed"
 rm -f "$RDIR/.wait.sh"
 
-# CWP (host security) install key, only passed to the agents step. Not logged.
-CWP_KEY=""
-if [[ -n ${CWP_KEY_SECRET:-} ]]; then
-  CWP_KEY=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" --SecretName "$CWP_KEY_SECRET" \
-            --VersionId v1 2>/dev/null | jq -r '.SecretString // empty' || true)
-  [[ -n $CWP_KEY ]] || log "WARNING: CWP install key not found in SSM ($CWP_KEY_SECRET v1)"
-fi
-
 for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   name=$(basename "$f" .sh)
-  extra=""
-  [[ $name == 15-tencent-agents ]] && extra="export CWP_KEY=$(printf %q "$CWP_KEY")"
-  tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
+  tat_run "$name" "$f" 3600 || die "step $name failed"
 done
 
 SCAN_OK=1

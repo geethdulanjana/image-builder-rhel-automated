@@ -68,7 +68,6 @@ resource "tencentcloud_tat_command" "run_golden" {
     export SSH_KEY_SECRET='${module.ssh_keypair.ssm_secret_name}'
     export SSH_KEY_VERSION='${module.ssh_keypair.ssm_secret_version_id}'
     export COS_BUCKET='${module.cos_images.bucket_name}'
-    export CWP_KEY_SECRET='${tencentcloud_ssm_secret.cwp_install_key.secret_name}'
     export TAGS_JSON='${jsonencode([for k, v in local.common_tags : { Key = k, Value = v }])}'
     exec bash "$D/pipeline/golden.sh" "{{variant}}" "{{base_image}}" "{{keep_on_fail}}"
   EOT
