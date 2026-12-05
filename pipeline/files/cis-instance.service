@@ -2,7 +2,7 @@
 # Runs every boot after cloud-init; each command is idempotent.
 # Managed in Git: pipeline/files/cis-instance.service
 [Unit]
-Description=CIS per-instance settings (root password max age, /etc/uuid mode)
+Description=CIS per-instance settings (root password max age, /etc/uuid mode, Tencent file labels)
 After=cloud-final.service
 
 [Service]
@@ -15,6 +15,9 @@ ExecStart=/usr/bin/sh -c "chage --maxdays 365 root"
 # Tencent first-boot setup creates /etc/uuid world-writable (0666). CIS: no
 # world-writable files. Only root-run Tencent tools use it.
 ExecStart=/usr/bin/sh -c "[ -f /etc/uuid ] && chmod o-w /etc/uuid || true"
+# Tencent first-boot setup rewrites /etc/sysctl.conf with SELinux label root_t, so
+# systemd-sysctl (systemd_sysctl_t) cannot read it and fails at every boot. Restore
+# the label, then re-apply sysctl settings (clears the failed state on first boot).
+ExecStart=/usr/bin/sh -c "restorecon -F /etc/sysctl.conf && systemctl restart --no-block systemd-sysctl.service"
 
-[Install]
-WantedBy=cloud-init.target
+[Install]WantedBy=cloud-init.target

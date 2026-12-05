@@ -313,7 +313,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | CIS `grub2_password` still failing with `/boot/grub2/user.cfg` in place | Image Builder `grub.cfg` has no `user.cfg`/`superusers` section | Exception E-03 (no boot-config regeneration) |
 | v1.0.6 boot "degraded": `systemd-journal-upload` failed | CIS remediation enabled it; no server URL | Masked in the build until SOC gives a URL (E-02) |
 | v1.0.6 boot "degraded": `tat_install.service` failed | Tencent TAT installer needs `unzip`; `dnf install` fails (no repos) | `unzip` added to packages (v1.0.7) |
-| v1.0.6 boot "degraded": `systemd-sysctl` cannot open `/etc/sysctl.d/99-sysctl.conf` (Permission denied) | Under investigation (likely SELinux label on `/etc/sysctl.conf`) | Pending |
+| v1.0.6 boot "degraded": `systemd-sysctl` cannot open `/etc/sysctl.d/99-sysctl.conf` (Permission denied) | Tencent first-boot setup rewrites `/etc/sysctl.conf` (adds `kernel.sysrq = 1`, `kernel.printk = 5`) with SELinux label `root_t`; `systemd_sysctl_t` may not read it (AVC denied read) | `cis-instance.service`: `restorecon -F /etc/sysctl.conf`, then restart `systemd-sysctl` (v1.0.7) |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
@@ -358,3 +358,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | v1.0.5 + live fixes scan: 307 pass / 2 fail. GRUB password not enforceable without regenerating `grub.cfg`: exception E-03, GRUB step removed from v1.0.6 (secret kept). |
 | 2026-12-05 | **v1.0.6 verified: CIS L1 307 pass / 2 fail**, both exceptions (E-02 journal-upload, E-03 GRUB). `cis-instance.service` succeeds on first boot. All other L1 rules pass. |
 | 2026-12-05 | v1.0.6 reboot test: system "degraded" (journal-upload, tat_install, systemd-sysctl). v1.0.7: mask journal-upload (E-02), add `unzip` for the TAT installer; sysctl under investigation. |
+| 2026-12-05 | v1.0.7: `cis-instance.service` restores the SELinux label of Tencent-written `/etc/sysctl.conf` and re-applies sysctl. TAT agent was inactive because its installer lacked `unzip` (fixed). |
