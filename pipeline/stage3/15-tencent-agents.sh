@@ -25,11 +25,23 @@ if ! wait_for sec_ok 120; then
   if [ -n "${CWP_KEY:-}" ]; then
     echo "Cloud Security agent missing: installing from $CWP_URL"
     work=$(mktemp -d /root/cwp.XXXXXX)        # /tmp is noexec (CIS)
-    ( cd "$work" \
-      && curl -fsS --retry 3 -o ydeyes_linux64.tar.gz "$CWP_URL" \
-      && tar -zxf ydeyes_linux64.tar.gz \
-      && ./self_cloud_install_linux64.sh -k="$CWP_KEY" ) > "$work/install.log" 2>&1
-    rc=$?
+    # The download sometimes answers HTTP 400 for a while after launch (seen on the
+    # first run; same URL returned 200 later). Retry for up to 15 minutes.
+    got=0
+    for i in $(seq 1 30); do
+      code=$(curl -sS -o "$work/ydeyes_linux64.tar.gz" -w "%{http_code}" -m 120 "$CWP_URL" || echo 000)
+      if [ "$code" = 200 ] && tar -tzf "$work/ydeyes_linux64.tar.gz" >/dev/null 2>&1; then got=1; break; fi
+      echo "download attempt $i: HTTP $code, retrying in 30s"
+      sleep 30
+    done
+    if [ "$got" = 1 ]; then
+      echo "downloaded $(stat -c %s "$work/ydeyes_linux64.tar.gz") bytes"
+      ( cd "$work" && tar -zxf ydeyes_linux64.tar.gz \
+        && ./self_cloud_install_linux64.sh -k="$CWP_KEY" ) > "$work/install.log" 2>&1
+      rc=$?
+    else
+      echo "download failed after 30 attempts" > "$work/install.log"; rc=1
+    fi
     tail -20 "$work/install.log"
     echo "installer exit code: $rc"
     rm -rf "$work"
