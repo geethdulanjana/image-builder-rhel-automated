@@ -5,7 +5,7 @@
 | Owner | Geeth Dulanjana (Cloudops) |
 | Last updated | 2026-12-05 |
 | Current focus | RHEL 10.2 regular CVM image (TKE image paused) |
-| Status | Stages 1 and 2 automated and verified. Base image **v1.0.6**: CIS L1 307 pass / 2 fail, both written exceptions (E-02, E-03). Stage 3 not started. |
+| Status | Stages 1 and 2 automated and verified. Current base image **v1.0.8**: CIS L1 307 pass / 2 fail (written exceptions E-02, E-03), clean first boot (`running`, no failed units), Tencent agents and TAT working. Stage 3 not started. |
 
 This document is the running record of the project: what is built, why it was
 built that way, what was tested, and what is still open. Update it at the end
@@ -312,7 +312,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | osbuild copy: "cannot create regular file /etc/cis/grub-user.cfg" | `ensure_parents` did not create the new `/etc/cis` directory | Use an existing directory: `/etc/default/grub-cis-user.cfg` |
 | `cis-instance.service` 203/EXEC "Permission denied" on `/usr/bin/chage` | SELinux: systemd (`init_t`) may not execute `passwd_exec_t` files directly (AVC denied execute) | Run commands via `/usr/bin/sh -c` (service runs as `unconfined_service_t`). SELinux stays enforcing, no policy change. |
 | CIS `grub2_password` still failing with `/boot/grub2/user.cfg` in place | Image Builder `grub.cfg` has no `user.cfg`/`superusers` section | Exception E-03 (no boot-config regeneration) |
-| v1.0.6/v1.0.7 boot "degraded": `systemd-journal-upload` failed | CIS remediation enables (and unmasks) it; no server URL | v1.0.7 mask was undone by the remediation. v1.0.8: `cis-instance.service` disables it when no URL is set, enables it when one is (E-02) |
+| v1.0.6/v1.0.7 boot "degraded": `systemd-journal-upload` failed | CIS remediation enables (and unmasks) it; no server URL | v1.0.7 mask was undone by the remediation. v1.0.8: `cis-instance.service` disables it when no URL is set, enables it when one is (E-02). **Verified v1.0.8 first boot: `running`.** |
 | v1.0.6 boot "degraded": `tat_install.service` failed | Tencent TAT installer needs `unzip`; `dnf install` fails (no repos) | `unzip` added to packages (v1.0.7) |
 | v1.0.6 boot "degraded": `systemd-sysctl` cannot open `/etc/sysctl.d/99-sysctl.conf` (Permission denied) | Tencent first-boot setup rewrites `/etc/sysctl.conf` (adds `kernel.sysrq = 1`, `kernel.printk = 5`) with SELinux label `root_t`; `systemd_sysctl_t` may not read it (AVC denied read) | `cis-instance.service`: `restorecon -F /etc/sysctl.conf`, then restart `systemd-sysctl`. **Verified v1.0.7 after reboot** (`systemd-sysctl` not failed, `kernel.sysrq = 1`) |
 | v1.0.7 build: "Invalid section header '[Install]WantedBy=...'" | Editing mistake joined two lines in `cis-instance.service` | Fixed; playbook now runs `systemd-analyze verify` on `files/*.service` before the build |
@@ -337,7 +337,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 
 ## 8. Next steps
 
-1. ~~Build and import v1.0.6~~ Done: CIS L1 307 pass / 2 fail (E-02, E-03), `cis-instance.service` succeeds on first boot. Pending: reboot test from the Tencent console; InfoSec sign-off of E-01..E-03.
+1. ~~Base image CIS L1 clean~~ Done in **v1.0.8**: L1 307/2 (E-02, E-03), first boot `running`. Pending: v1.0.8 reboot check; InfoSec sign-off of E-01..E-04.
 2. Design Stage 3: temp CVM launched from the base image, root-level steps via cloud-init or TAT,
    disk growth, placeholders for agents and users.
 3. Stage 4: OpenSCAP scan with a pass threshold, report to COS, cleanup before snapshot.
@@ -365,3 +365,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | v1.0.7 first boot: TAT agent active (unzip fix works), CIS L1 307/2 unchanged, only `systemd-journal-upload` failed (mask undone by CIS remediation). v1.0.8: handled in `cis-instance.service`. |
 | 2026-12-05 | v1.0.7 reboot: `systemd-sysctl` fix confirmed. Remediation-unmasked journal-upload confirmed (enabled, no mask link). v1.0.8 journal-upload step tested live: `disabled`, system `running`. |
 | 2026-12-05 | v1.0.7 after 2nd reboot: `running`, journal-upload `disabled`, L1 307/2. Found: OrcaTerm passwordless login (TAT) gives a root shell without sshd; proposed E-04 (CAM-controlled access). |
+| 2026-12-05 | **v1.0.8 verified on first boot**: `running`, 0 failed units, CIS L1 307 pass / 2 fail (E-02, E-03). v1.0.8 is the current base image. |

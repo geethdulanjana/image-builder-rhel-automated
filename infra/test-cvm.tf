@@ -7,12 +7,12 @@
 variable "test_image_id" {
   description = "Imported image to test (img-xxxxxxxx). Empty = no test CVM."
   type        = string
-  default     = "img-6vwshl3a"
+  default     = "img-30n1bciw"
 }
 
 variable "test_instance_type" {
   type    = string
-  default = "SA5.MEDIUM4"
+  default = "S5.MEDIUM4"
 }
 
 variable "test_system_disk_size" {
