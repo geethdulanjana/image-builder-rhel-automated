@@ -1,5 +1,5 @@
 {
-  "image_name": "rhel10-cvm-cis-l2-v1.0.3",
+  "image_name": "rhel10-cvm-cis-l2-v1.0.4",
   "distribution": "rhel-10.2",
   "image_requests": [
     {
@@ -36,7 +36,7 @@
       "enabled": [
         "sshd", "chronyd", "auditd", "crond", "firewalld",
         "cloud-init-local", "cloud-init", "cloud-config", "cloud-final",
-        "cis-instance"
+        "cis-instance", "cis-auditd-alert-only"
       ],
       "masked": ["rsyslog"]
     },
@@ -57,7 +57,9 @@
       { "path": "/etc/systemd/system/cis-instance.service", "mode": "0644", "user": "root", "group": "root",
         "data": "@file:cis-instance.service" },
       { "path": "/etc/audit/rules.d/50-privileged.rules", "mode": "0600", "user": "root", "group": "root",
-        "data": "@file:audit-privileged.rules" }
+        "data": "@file:audit-privileged.rules" },
+      { "path": "/etc/systemd/system/cis-auditd-alert-only.service", "mode": "0644", "user": "root", "group": "root",
+        "data": "@file:cis-auditd-alert-only.service" }
     ],
     "users": [
       {

@@ -1,0 +1,15 @@
+# CIS L2 image only. Exception E-05: auditd must not stop the server when the audit
+# disk fills. CIS L2 sets admin_space_left_action = single and disk_full_action = halt;
+# here both become syslog (alert only). space_left_action (email), disk_error_action
+# and max_log_file_action (keep_logs) stay as CIS sets them. Runs every boot.
+# Managed in Git: pipeline/files/cis-auditd-alert-only.service
+[Unit]
+Description=CIS exception E-05: auditd disk-full actions alert only
+After=auditd.service cloud-final.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -c "sed -i -e 's/^admin_space_left_action.*/admin_space_left_action = syslog/' -e 's/^disk_full_action.*/disk_full_action = syslog/' /etc/audit/auditd.conf && auditctl --signal reload"
+
+[Install]
+WantedBy=cloud-init.target

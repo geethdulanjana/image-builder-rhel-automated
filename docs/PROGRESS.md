@@ -287,6 +287,7 @@ rsyslog comes back and the two rules become a written exception.
 | E-02 (proposed) | Enable systemd-journal-upload service | All CVMs, until SOC provides a log server | CIS wants journald forwarded to a central server. `systemd-journal-upload` needs a server URL; enabling it without one makes the service fail at every boot (seen on v1.0.6: CIS remediation enabled it, it crash-looped, system "degraded"). Masking in the build (v1.0.7) did not work: the CIS remediation runs later and unmasks/enables it. From v1.0.8 `cis-instance.service` disables it and clears the failed state when no `URL=` is configured, and enables it automatically once a URL exists. | Logs kept locally (journald, persistent) and in audit logs; Tencent agents collect metrics. Close when SOC gives the endpoint: put `URL=` in `/etc/systemd/journal-upload.conf.d/` (build file); the service then starts on boot. | Pending SOC / InfoSec | When the SOC log server is known |
 | E-03 | Set boot loader password in grub2 | All CVM images | Image Builder's `grub.cfg` does not load `user.cfg`; enforcing a GRUB password needs `grub2-mkconfig` on every instance, changing the boot configuration. | GRUB is only reachable from the Tencent console (VNC), which needs a CAM login and is recorded in CloudAudit. Single-user and emergency targets still ask for the root password (`sulogin`). In the cloud, Tencent rescue mode can mount the disk anyway, so a GRUB password adds little. | Owner (Geeth Dulanjana), InfoSec to confirm | Each RHEL minor release or Image Builder change |
 | E-04 (proposed) | Root SSH login disabled / SSH `AllowGroups` (the controls pass, but do not cover this path) | All CVMs with the TAT agent | OrcaTerm **passwordless login (TAT)** opens a root shell through the TAT agent, **not through sshd**, so `PermitRootLogin no` and `AllowGroups` do not apply. Verified on v1.0.7: root session from `orcaterm` in `last`, no sshd log entry. TAT is required in Prod. TAT `InvokeCommand` is root command execution by design. | Treat TAT as privileged access: grant TAT and OrcaTerm passwordless login only to admin CAM users/roles, require MFA, keep CloudAudit on. Sessions are recorded in `wtmp` (host `orcaterm`). Scope the builder role's `tat:*` permissions to pipeline instances (now `*`). | Pending InfoSec | Each CAM policy review |
+| E-05 | Configure auditd `admin_space_left_action` and `disk_full_action` (CIS L2: `single` / `halt`) | CIS L2 CVM image | With CIS values a full `/var/log/audit` stops the server (single-user or halt): an availability risk for Prod. Owner decision: alert only. | Both set to `syslog` by `cis-auditd-alert-only.service` at boot. Kept per CIS: `space_left_action = email` (warns at 75 MB), `disk_error_action = syslog`, `max_log_file_action = keep_logs` (audit logs never deleted). `/var/log/audit` is 8 GiB. **Required:** Tencent Cloud Monitor disk alarm on `/var/log/audit` (e.g. 75%) and audit log shipping/pruning with SOC. Gap: audit records are lost while the disk is full. | Owner (Geeth Dulanjana), InfoSec to confirm | Each audit/SOC design change |
 Next: InfoSec to choose L1, L2, or L2 with written exceptions.
 
 Tailoring: the hosted Image Builder `openscap.profile_id` applies a profile **without** tailoring.
@@ -309,7 +310,7 @@ Assumption: regular CVMs do **not** run containers (L2 blocks overlayfs and IPv4
 | 1. Baseline | Build `rhel10-cvm-cis-l2-v1.0.0` with no other changes; first boot, reboot, L2 scan | **Done**: L2 416 pass / 6 fail |
 | 2. Boot health | Fix anything that breaks boot, login, TAT or Tencent agents | **Done**: first boot and reboot `running`, 0 failed units; sudo, TAT, sshd, auditd OK; `/var/log/audit` 8 GiB, 3% used |
 | 3. Scan failures | Fix or record each remaining L2 failure | **Done** in v1.0.3: L2 421 pass / 2 fail (E-02, E-03), first boot and reboot |
-| 4. auditd disk-full actions | Decide halt/single-user vs alert-only with InfoSec | Decision needed |
+| 4. auditd disk-full actions | Decide halt/single-user vs alert-only with InfoSec | **Decided: alert only (E-05)**. v1.0.4 adds `cis-auditd-alert-only.service`; expected L2 419 pass / 4 fail (E-02, E-03, E-05 x2) |
 | 5. Stage 3 | Golden image on the L2 base, L2 scan gate | After 1-4 |
 
 L2 v1.0.0 failures:
@@ -356,6 +357,7 @@ L2 v1.0.0 failures:
 | SOC agents: list, installers, install and reset steps | InfoSec / SOC | Blocks Stage 3 |
 | Logging: does SOC / Deep Security need rsyslog? | SOC | v1.0.5 follows CIS (journald only). If rsyslog is needed, it returns as an exception. |
 | Exception E-01 (Tencent agents, world-writable files) | InfoSec | Confirm the exception |
+| E-05: audit disk monitoring | Platform / SOC | Cloud Monitor alarm on `/var/log/audit` usage; audit log shipping and pruning |
 | E-04: TAT/OrcaTerm passwordless root access bypasses sshd | InfoSec / Platform | Decide CAM restrictions (who may use TAT sessions), MFA; scope builder role `tat:*` permissions |
 | Deep Security: RPM source, RHEL 10 support, activation method | InfoSec | Blocks Stage 3 |
 | OS team users, keys, sudo rules | OS team | Blocks Stage 3 |
@@ -403,3 +405,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | L2 v1.0.1: 420 pass / 3 fail (sudo NOPASSWD and postfix fixed). Privileged-command rule: postfix setgid programs missing; with Red Hat's fix 421 / 2 (only E-02, E-03). v1.0.2 adds the 3 programs to the static rules. |
 | 2026-12-05 | L2 v1.0.2: 420/3. Privileged-command check needs b32 and b64 rules per program (found by diffing the SCAP fix). v1.0.3 rewrites the static rules in that format. |
 | 2026-12-05 | **L2 v1.0.3 verified**: first boot and reboot `running`, CIS L2 421 pass / 2 fail (E-02, E-03), 54 privileged audit rules. L2 base image steps 1-3 done. |
+| 2026-12-05 | auditd disk-full decision: alert only (exception E-05). L2 v1.0.4 adds `cis-auditd-alert-only.service` (admin_space_left_action and disk_full_action = syslog). |
