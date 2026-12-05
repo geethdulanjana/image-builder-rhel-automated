@@ -2,7 +2,7 @@
 # Runs every boot after cloud-init; each command is idempotent.
 # Managed in Git: pipeline/files/cis-instance.service
 [Unit]
-Description=CIS per-instance settings (root password max age, /etc/uuid mode, Tencent file labels)
+Description=CIS per-instance settings (root password max age, /etc/uuid mode, Tencent file labels, journal upload)
 After=cloud-final.service
 
 [Service]
@@ -19,6 +19,10 @@ ExecStart=/usr/bin/sh -c "[ -f /etc/uuid ] && chmod o-w /etc/uuid || true"
 # systemd-sysctl (systemd_sysctl_t) cannot read it and fails at every boot. Restore
 # the label, then re-apply sysctl settings (clears the failed state on first boot).
 ExecStart=/usr/bin/sh -c "restorecon -F /etc/sysctl.conf && systemctl restart --no-block systemd-sysctl.service"
+# systemd-journal-upload: the CIS remediation enables (and unmasks) it at build time,
+# but it needs a log server URL (exception E-02). Without a URL it crash-loops and the
+# system shows "degraded". Run it only when a URL is configured.
+ExecStart=/usr/bin/sh -c "if grep -Eqs '^[[:space:]]*URL=[^[:space:]]' /etc/systemd/journal-upload.conf /etc/systemd/journal-upload.conf.d/*.conf; then systemctl enable --now systemd-journal-upload.service; else systemctl disable --now systemd-journal-upload.service; systemctl reset-failed systemd-journal-upload.service; fi; true"
 
 [Install]
 WantedBy=cloud-init.target

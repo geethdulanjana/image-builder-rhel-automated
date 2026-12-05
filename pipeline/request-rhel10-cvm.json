@@ -1,5 +1,5 @@
 {
-  "image_name": "rhel10-cvm-cis-l1-v1.0.7",
+  "image_name": "rhel10-cvm-cis-l1-v1.0.8",
   "distribution": "rhel-10.2",
   "image_requests": [
     {
@@ -38,7 +38,7 @@
         "cloud-init-local", "cloud-init", "cloud-config", "cloud-final",
         "cis-instance"
       ],
-      "masked": ["rsyslog", "systemd-journal-upload"]
+      "masked": ["rsyslog"]
     },
     "groups": [
       { "name": "sshusers" }
