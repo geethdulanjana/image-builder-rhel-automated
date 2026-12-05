@@ -1,5 +1,5 @@
 {
-  "image_name": "rhel10-cvm-cis-l2-v1.0.1",
+  "image_name": "rhel10-cvm-cis-l2-v1.0.2",
   "distribution": "rhel-10.2",
   "image_requests": [
     {

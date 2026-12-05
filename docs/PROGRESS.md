@@ -319,9 +319,9 @@ L2 v1.0.0 failures:
 | Set boot loader password in grub2 | See L1 | E-03 | Exception |
 | Enable systemd-journal-upload service | See L1 | E-02 | Exception |
 | Set existing passwords minimum age | Root (password set by Tencent) has min age 0 | `cis-instance.service`: `chage --mindays 1 --maxdays 365 root` | Verified live (417/5); in v1.0.1 |
-| The Postfix package is installed | L2 auditd warns by e-mail on low disk, needs an MTA; build-time remediation cannot install packages | `postfix` added to L2 packages (remediation sets it local-only) | v1.0.1, to verify |
-| Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (confirmed: `/etc/sudoers.d/90-cloud-init-users`) | **Owner decision: no sudo for `cloud-user`.** `sudo` line removed from `default_user` in `cloud.cfg` (shared: L1 gets it on its next build). Key-pair login has no root; admin work via TAT (E-04) or OS team users. | v1.0.1, to verify |
-| Audit use of privileged commands | **No** setuid/setgid program had a rule: the remediation searches mounted filesystems, which finds nothing inside the image build | Static `/etc/audit/rules.d/50-privileged.rules` (19 programs). Live test: rules loaded but rule still fails; matching the format of Red Hat's own fix next | In progress |
+| The Postfix package is installed | L2 auditd warns by e-mail on low disk, needs an MTA; build-time remediation cannot install packages | `postfix` added to L2 packages (remediation sets it local-only) | **Verified v1.0.1** |
+| Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (confirmed: `/etc/sudoers.d/90-cloud-init-users`) | **Owner decision: no sudo for `cloud-user`.** `sudo` line removed from `default_user` in `cloud.cfg` (shared: L1 gets it on its next build). Key-pair login has no root; admin work via TAT (E-04) or OS team users. | **Verified v1.0.1** |
+| Audit use of privileged commands | **No** setuid/setgid program had a rule: the remediation searches mounted filesystems, which finds nothing inside the image build | Static `/etc/audit/rules.d/50-privileged.rules`: 19 programs in v1.0.1, still failing because postfix adds setgid `postdrop`, `postlog`, `postqueue`; these added in v1.0.2 (22 programs). The check reads the rule files (Red Hat's fix made it pass without reboot). Stage 3 also runs Red Hat's fix for this rule on the temp CVM. | v1.0.2, to verify |
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -400,3 +400,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | L2 v1.0.0: boot clean, L2 scan 416 pass / 6 fail. v1.0.1: root min age 1 day, postfix added. sudo NOPASSWD decision and privileged-command audit rule pending. |
 | 2026-12-05 | L2: privileged-command audit rules missing for all 19 setuid/setgid programs (remediation does not work in the build); static rules file added to v1.0.1. `cloud-user` NOPASSWD confirmed from cloud-init. |
 | 2026-12-05 | Owner decision: no sudo for `cloud-user` (cloud.cfg). Privileged-command rules loaded live (29 `privileged` rules) but the check still fails; comparing with Red Hat's generated fix. |
+| 2026-12-05 | L2 v1.0.1: 420 pass / 3 fail (sudo NOPASSWD and postfix fixed). Privileged-command rule: postfix setgid programs missing; with Red Hat's fix 421 / 2 (only E-02, E-03). v1.0.2 adds the 3 programs to the static rules. |

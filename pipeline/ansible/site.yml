@@ -24,7 +24,7 @@
         os_version: "9"
       cvm-l2:
         request: request-rhel10-cvm-l2.json
-        image: rhel10-cvm-cis-l2-v1.0.1
+        image: rhel10-cvm-cis-l2-v1.0.2
         os_version: "10"
       cvm:
         request: request-rhel10-cvm.json
