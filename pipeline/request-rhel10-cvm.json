@@ -55,9 +55,7 @@
       { "path": "/etc/ssh/sshd_config.d/10-cis-allowgroups.conf", "mode": "0600", "user": "root", "group": "root",
         "data": "@file:sshd-cis-allowgroups.conf" },
       { "path": "/etc/systemd/system/cis-instance.service", "mode": "0644", "user": "root", "group": "root",
-        "data": "@file:cis-instance.service" },
-      { "path": "/etc/default/grub-cis-user.cfg", "mode": "0600", "user": "root", "group": "root",
-        "data": "__GRUB2_USER_CFG__" }
+        "data": "@file:cis-instance.service" }
     ],
     "users": [
       {

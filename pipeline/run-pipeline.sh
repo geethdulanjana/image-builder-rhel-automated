@@ -55,7 +55,7 @@ if [[ -n ${GRUB2_PW_SECRET:-} ]]; then
     --SecretName "$GRUB2_PW_SECRET" --VersionId v1 2>/dev/null | jq -r '.SecretString // empty' || true)
   if [[ $GRUB2_PW_HASH == grub.pbkdf2.sha512.* ]]; then
     export GRUB2_PW_HASH
-    echo "GRUB password: PBKDF2 hash loaded from SSM"
+    echo "GRUB password hash loaded from SSM (used only if the request contains __GRUB2_USER_CFG__; not used now, exception E-03)"
   else
     unset GRUB2_PW_HASH
     echo "WARNING: no valid grub.pbkdf2.sha512 hash in SSM secret $GRUB2_PW_SECRET (v1); image will have no GRUB password" >&2
