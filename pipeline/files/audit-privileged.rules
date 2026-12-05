@@ -3,8 +3,9 @@
 # these by searching mounted filesystems, which does not work inside the image build,
 # so the list is kept here. Regenerate on the image with:
 #   find / -xdev -type f -perm /6000 2>/dev/null | sort
-# Managed in Git: pipeline/files/audit-privileged.rules-a always,exit -F path=/usr/bin/chage -F perm=x -F auid>=1000 -F auid!=unset -k privileged
+# Managed in Git: pipeline/files/audit-privileged.rules
 # Includes postfix setgid programs (postdrop, postlog, postqueue) for the L2 image.
+-a always,exit -F path=/usr/bin/chage -F perm=x -F auid>=1000 -F auid!=unset -k privileged
 -a always,exit -F path=/usr/bin/chfn -F perm=x -F auid>=1000 -F auid!=unset -k privileged
 -a always,exit -F path=/usr/bin/chsh -F perm=x -F auid>=1000 -F auid!=unset -k privileged
 -a always,exit -F path=/usr/bin/crontab -F perm=x -F auid>=1000 -F auid!=unset -k privileged
