@@ -5,7 +5,7 @@
 | Owner | Geeth Dulanjana (Cloudops) |
 | Last updated | 2026-12-05 |
 | Current focus | RHEL 10.2 regular CVM image (TKE image paused) |
-| Status | Stages 1 and 2 automated and verified. Base image v1.0.3 passes Tencent inspection (except accepted SELinux item). Stage 3 not started. |
+| Status | Stages 1 and 2 automated and verified. Base image **v1.0.6**: CIS L1 307 pass / 2 fail, both written exceptions (E-02, E-03). Stage 3 not started. |
 
 This document is the running record of the project: what is built, why it was
 built that way, what was tested, and what is still open. Update it at the end
@@ -238,12 +238,12 @@ The 8 **L1** failures (these matter whatever level is chosen):
 | Rule | Cause | Fix | Status |
 |---|---|---|---|
 | Install sequoia-sq package | Package not in the request | Added to `packages` | v1.0.4 |
-| Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5 failed (SELinux, see section 6). Fix verified live on v1.0.5 test CVM (root max age 365); in v1.0.6 |
+| Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5 failed (SELinux, see section 6). **Verified v1.0.6** (`cis-instance.service` succeeds on first boot) |
 | User initialization files mode 0740 or less | `/etc/skel` dotfiles were 0644 and are copied into every new home (e.g. `cloud-user` at launch) | `/etc/skel/.bash_logout`, `.bash_profile`, `.bashrc` installed with mode 0640 | **Verified v1.0.5** (files 0640; `tmpadmin`'s own files may still be 0644; it is removed in Stage 3) |
 | Boot loader password in grub2 | The Image Builder `grub.cfg` does not load `/boot/grub2/user.cfg` (no `01_users` section), so a password file alone is not enforced. Fixing it means regenerating `grub.cfg` with `grub2-mkconfig` on every instance. | **Exception E-03** (owner decision: avoid changing the boot configuration) | Exception |
 | journald and rsyslog not active together | Request enabled rsyslog | **Follow CIS:** rsyslog removed from packages and **masked**; journald is the log path | **Verified v1.0.5** (rsyslog inactive). SOC review pending. |
 | Install systemd-journal-remote | Same | Added to `packages` (forwarding to a log server configured later with SOC) | v1.0.5 |
-| No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` created by **Tencent monitor/security agents installed at launch**. With agents off, only `/etc/uuid` (0666, written by Tencent first-boot setup, no package owner) | `/etc/uuid`: `cis-instance.service` runs `chmod o-w` (v1.0.6). Agent files: **exception E-01** | v1.0.6 / Exception |
+| No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` created by **Tencent monitor/security agents installed at launch**. With agents off, only `/etc/uuid` (0666, written by Tencent first-boot setup, no package owner) | `/etc/uuid`: `cis-instance.service` runs `chmod o-w`. Agent files: **exception E-01** | **Verified v1.0.6** / Exception |
 | Limit users' SSH access | No `AllowGroups` in sshd | `/etc/ssh/sshd_config.d/10-cis-allowgroups.conf`: `AllowGroups wheel sshusers`; group `sshusers` created; `cloud-user` joins it via `cloud.cfg` | **Verified v1.0.5** (`sshd -T`: allowgroups wheel, sshusers; cloud-user in sshusers) |
 
 ### CIS L1 design notes
@@ -331,7 +331,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 
 ## 8. Next steps
 
-1. Build and import **v1.0.6**. Expected CIS L1: 307 pass / 2 fail, both exceptions (E-02 journal-upload, E-03 GRUB).
+1. ~~Build and import v1.0.6~~ Done: CIS L1 307 pass / 2 fail (E-02, E-03), `cis-instance.service` succeeds on first boot. Pending: reboot test from the Tencent console; InfoSec sign-off of E-01..E-03.
 2. Design Stage 3: temp CVM launched from the base image, root-level steps via cloud-init or TAT,
    disk growth, placeholders for agents and users.
 3. Stage 4: OpenSCAP scan with a pass threshold, report to COS, cleanup before snapshot.
@@ -353,3 +353,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | CIS L1 scan on v1.0.5: 305 pass / 4 fail (root max age, GRUB password: cis-instance fix pending; journal-upload: proposed exception E-02; world-writable: check whether Tencent agents were on the test CVM). |
 | 2026-12-05 | `cis-instance.service` via `sh` verified live (root max age 365, GRUB `user.cfg` installed, SELinux enforcing). `/etc/uuid` (Tencent, 0666) fixed by `chmod o-w` in the same service. Expected v1.0.6 L1: only journal-upload (E-02). |
 | 2026-12-05 | v1.0.5 + live fixes scan: 307 pass / 2 fail. GRUB password not enforceable without regenerating `grub.cfg`: exception E-03, GRUB step removed from v1.0.6 (secret kept). |
+| 2026-12-05 | **v1.0.6 verified: CIS L1 307 pass / 2 fail**, both exceptions (E-02 journal-upload, E-03 GRUB). `cis-instance.service` succeeds on first boot. All other L1 rules pass. |
