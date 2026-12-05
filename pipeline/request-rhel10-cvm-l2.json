@@ -55,7 +55,9 @@
       { "path": "/etc/ssh/sshd_config.d/10-cis-allowgroups.conf", "mode": "0600", "user": "root", "group": "root",
         "data": "@file:sshd-cis-allowgroups.conf" },
       { "path": "/etc/systemd/system/cis-instance.service", "mode": "0644", "user": "root", "group": "root",
-        "data": "@file:cis-instance.service" }
+        "data": "@file:cis-instance.service" },
+      { "path": "/etc/audit/rules.d/50-privileged.rules", "mode": "0600", "user": "root", "group": "root",
+        "data": "@file:audit-privileged.rules" }
     ],
     "users": [
       {

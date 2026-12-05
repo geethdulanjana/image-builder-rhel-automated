@@ -318,10 +318,10 @@ L2 v1.0.0 failures:
 |---|---|---|---|
 | Set boot loader password in grub2 | See L1 | E-03 | Exception |
 | Enable systemd-journal-upload service | See L1 | E-02 | Exception |
-| Set existing passwords minimum age | Root (password set by Tencent) has min age 0 | `cis-instance.service`: `chage --mindays 1 --maxdays 365 root` | v1.0.1, to verify |
+| Set existing passwords minimum age | Root (password set by Tencent) has min age 0 | `cis-instance.service`: `chage --mindays 1 --maxdays 365 root` | Verified live (417/5); in v1.0.1 |
 | The Postfix package is installed | L2 auditd warns by e-mail on low disk, needs an MTA; build-time remediation cannot install packages | `postfix` added to L2 packages (remediation sets it local-only) | v1.0.1, to verify |
-| Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (to confirm) | **Owner decision:** no sudo for `cloud-user` (recommended) or exception | Decision needed |
-| Audit use of privileged commands | A setuid/setgid program has no audit rule (added after build-time remediation) | Identify the program, then add a rule | Diagnosing |
+| Ensure users re-authenticate for privilege escalation (sudo NOPASSWD) | RHEL default `cloud-user` gets `NOPASSWD:ALL` from `cloud.cfg` at launch (confirmed: `/etc/sudoers.d/90-cloud-init-users`) | **Owner decision:** no sudo for `cloud-user` (recommended) or exception | Decision needed |
+| Audit use of privileged commands | **No** setuid/setgid program had a rule: the remediation searches mounted filesystems, which finds nothing inside the image build | Static `/etc/audit/rules.d/50-privileged.rules` (19 programs, `pipeline/files/audit-privileged.rules`); Stage 3 scan gate catches new setuid programs | v1.0.1, to verify |
 ## 6. Problems hit and how they were solved
 
 | Problem | Cause | Fix |
@@ -398,3 +398,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | Stage 3 to 5 design drafted (`docs/stage3-design.md`): TAT-driven temp CVM, scan gate with allowed exceptions, cleanup, CreateImage. |
 | 2026-12-05 | CIS Level 2 started: variant `cvm-l2` (`request-rhel10-cvm-l2.json`, profile `cis`, `/var/log/audit` 8 GiB). Stage 3 design on hold until the L2 base is ready. |
 | 2026-12-05 | L2 v1.0.0: boot clean, L2 scan 416 pass / 6 fail. v1.0.1: root min age 1 day, postfix added. sudo NOPASSWD decision and privileged-command audit rule pending. |
+| 2026-12-05 | L2: privileged-command audit rules missing for all 19 setuid/setgid programs (remediation does not work in the build); static rules file added to v1.0.1. `cloud-user` NOPASSWD confirmed from cloud-init. |
