@@ -81,7 +81,7 @@ cmd_render() {
   render "${1:?usage: $0 render <request.json>}" \
     | jq '(.customizations.users[]? | .password) |= (if . then "***" else . end)
           | (.customizations.files[]? | select(.data_encoding == "base64") | .data) |= @base64d
-          | (.customizations.files[]? | select(.path == "/boot/grub2/user.cfg") | .data) |= "GRUB2_PASSWORD=***"'
+          | (.customizations.files[]? | select(.path == "/etc/cis/grub-user.cfg") | .data) |= "GRUB2_PASSWORD=***"'
 }
 cmd_build() {
   local tpl=${1:?usage: $0 build <request.json> [outdir]} out=${2:-./output}

@@ -240,7 +240,7 @@ The 8 **L1** failures (these matter whatever level is chosen):
 | Install sequoia-sq package | Package not in the request | Added to `packages` | v1.0.4 |
 | Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5, to verify |
 | User initialization files mode 0740 or less | `/etc/skel` dotfiles were 0644 and are copied into every new home (e.g. `cloud-user` at launch) | `/etc/skel/.bash_logout`, `.bash_profile`, `.bashrc` installed with mode 0640 | v1.0.5, to verify (`tmpadmin`'s own files may still be 0644; it is removed in Stage 3) |
-| Boot loader password in grub2 | Needs a secret | `/boot/grub2/user.cfg` with a PBKDF2 hash from SSM (see [CIS design notes](#cis-l1-design-notes)) | v1.0.5, to verify |
+| Boot loader password in grub2 | Needs a secret | PBKDF2 hash from SSM, baked into `/etc/cis/grub-user.cfg`; `cis-instance.service` installs it as `/boot/grub2/user.cfg` (see [CIS design notes](#cis-l1-design-notes)) | v1.0.5, to verify |
 | journald and rsyslog not active together | Request enabled rsyslog | **Follow CIS:** rsyslog removed from packages and **masked**; journald is the log path | v1.0.5, to verify. SOC review pending. |
 | Install systemd-journal-remote | Same | Added to `packages` (forwarding to a log server configured later with SOC) | v1.0.5 |
 | No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` created by **Tencent monitor/security agents installed at launch**; the image itself passes | **Exception E-01** (see register) | Exception |
@@ -261,8 +261,10 @@ baked into the image that runs after cloud-init on every boot.
 - What: GRUB asks for user `root` and a password before anyone can edit boot entries or
   use the GRUB command line at the console. Normal boots are not affected.
 - How: the PBKDF2 hash is stored in SSM secret `rhel-img-pipeline-shared-grub-pw-hash`
-  (version `v1`, value set by hand). The pipeline writes it to `/boot/grub2/user.cfg`
-  (mode 0600). If the secret is empty the image is built without it and the run warns.
+  (version `v1`, value set by hand). Image Builder does not allow files under `/boot`, so the
+  pipeline bakes it into `/etc/cis/grub-user.cfg` (0600) and `cis-instance.service` copies it to
+  `/boot/grub2/user.cfg` on boot (active from the next boot; already in place in the golden image).
+  If the secret is empty the image is built without it and the run warns.
 - Create the hash on the builder: `grub2-mkpasswd-pbkdf2`, store only the
   `grub.pbkdf2.sha512...` part. The plain password goes to the team password vault.
 - Recovery: from the Tencent console (VNC), press `e` at the GRUB menu, enter `root`
@@ -306,6 +308,7 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | `InvalidImageOsType.Unsupported` for `RedHat` | Tencent's name is `Redhat` | Exact name/version check against `DescribeImportImageOs`, before the build |
 | ImportImage "无法识别url" (URL not recognised) | Private bucket, plain URL | Pre-signed URL (6 h), signature never logged |
 | Line-ending step failed: `sed: couldn't edit files/skel` | `sed files/*` hit the new `files/skel/` directory | `find files -type f` |
+| Image Builder 500: "custom files are not allowed: /boot/grub2/user.cfg" | Image Builder file policy blocks `/boot` | Stage the file in `/etc/cis/`, install it from `cis-instance.service` |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
