@@ -120,11 +120,12 @@ done
 [[ $ag == Online ]] || die "TAT agent not Online after 15 min"
 
 # --- run a script on the temp CVM as root through TAT --------------------------
-# tat_run <name> <file> [timeout]; prints the output; returns non-zero unless SUCCESS
+# tat_run <name> <file> [timeout] [extra env line]; prints the output; returns non-zero unless SUCCESS
 tat_run() {
-  local name=$1 file=$2 timeout=${3:-1800} content inv r st code out
+  local name=$1 file=$2 timeout=${3:-1800} extra=${4:-} content inv r st code out
   content=$({ printf '#!/bin/bash\n'
               printf 'export PROFILE=%q DS=%q ALLOWED_B64=%q\n' "$PROFILE" "$DS" "$ALLOWED_B64"
+              [[ -n $extra ]] && printf '%s\n' "$extra"
               cat "$file"; } | base64 -w0)
   inv=$(tat RunCommand --Content "$content" --InstanceIds "$(ids "$INSTANCE_ID")" --CommandType SHELL \
         --Username root --WorkingDirectory /root --Timeout "$timeout" --CommandName "golden-$name" \
@@ -151,9 +152,19 @@ printf 'cloud-init status --wait >/dev/null 2>&1 || true\ncloud-init status --lo
 tat_run 00-wait "$RDIR/.wait.sh" 1800 || die "cloud-init wait failed"
 rm -f "$RDIR/.wait.sh"
 
+# CWP (host security) install key, only passed to the agents step. Not logged.
+CWP_KEY=""
+if [[ -n ${CWP_KEY_SECRET:-} ]]; then
+  CWP_KEY=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" --SecretName "$CWP_KEY_SECRET" \
+            --VersionId v1 2>/dev/null | jq -r '.SecretString // empty' || true)
+  [[ -n $CWP_KEY ]] || log "WARNING: CWP install key not found in SSM ($CWP_KEY_SECRET v1)"
+fi
+
 for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   name=$(basename "$f" .sh)
-  tat_run "$name" "$f" 3600 || die "step $name failed"
+  extra=""
+  [[ $name == 15-tencent-agents ]] && extra="export CWP_KEY=$(printf %q "$CWP_KEY")"
+  tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
 done
 
 SCAN_OK=1

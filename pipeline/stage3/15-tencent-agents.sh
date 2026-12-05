@@ -1,24 +1,46 @@
 #!/usr/bin/env bash
-# Stage 3: Tencent Cloud Monitor and Cloud Security (host security) agents.
-# Owner decision: bake both into the golden image (option B). Tencent installs them at
-# launch because golden.sh starts the temp CVM with MonitorService and SecurityService
-# enabled. This step waits until both are installed and running, and fails otherwise.
-#   Cloud Monitor:  /usr/local/qcloud/monitor/barad  (+ /usr/local/qcloud/stargate)
-#   Cloud Security: /usr/local/qcloud/YunJing         (processes YDService / YDLive)
-# Their world-writable files are covered by exception E-01.
+# Stage 3: Tencent Cloud Monitor and Cloud Security (CWP host security) agents.
+# Owner decision: bake both into the golden image (option B). golden.sh launches the
+# temp CVM with MonitorService and SecurityService enabled.
+#  - Cloud Monitor (barad, stargate): Tencent installs it at launch on this image.
+#  - Cloud Security (YunJing): Tencent does NOT auto-install it on this image (first run
+#    2026-12-05: no install attempt). If missing after a short wait, install it with the
+#    CWP console command (CWP > install agent > Linux), using the account install key
+#    from SSM (CWP_KEY, prepended by golden.sh; never logged).
+# Fails if either agent is not running at the end. Their world-writable files: E-01.
 set -uo pipefail
-check() {
-  mon=0; sec=0
-  [ -d /usr/local/qcloud/monitor/barad ] && pgrep -f barad_agent >/dev/null && mon=1
-  [ -d /usr/local/qcloud/YunJing ] && pgrep -x YDService >/dev/null && sec=1
+CWP_URL=http://uo.yd.tencentyun.com/ydeyes_linux64.tar.gz   # from the CWP console
+
+mon_ok() { [ -d /usr/local/qcloud/monitor/barad ] && pgrep -f barad_agent >/dev/null; }
+sec_ok() { [ -d /usr/local/qcloud/YunJing ] && pgrep -x YDService >/dev/null; }
+
+wait_for() {   # wait_for <check> <seconds>
+  local i
+  for i in $(seq 1 $(( $2 / 10 ))); do "$1" && return 0; sleep 10; done
+  "$1"
 }
-for i in $(seq 1 90); do
-  check
-  [ "$mon" = 1 ] && [ "$sec" = 1 ] && break
-  sleep 10
-done
-echo "Cloud Monitor agent (barad): $([ "$mon" = 1 ] && echo running || echo MISSING)"
-echo "Cloud Security agent (YunJing): $([ "$sec" = 1 ] && echo running || echo MISSING)"
+
+wait_for mon_ok 600 || true
+if ! wait_for sec_ok 120; then
+  if [ -n "${CWP_KEY:-}" ]; then
+    echo "Cloud Security agent missing: installing from $CWP_URL"
+    work=$(mktemp -d /root/cwp.XXXXXX)        # /tmp is noexec (CIS)
+    ( cd "$work" \
+      && curl -fsS --retry 3 -o ydeyes_linux64.tar.gz "$CWP_URL" \
+      && tar -zxf ydeyes_linux64.tar.gz \
+      && ./self_cloud_install_linux64.sh -k="$CWP_KEY" ) > "$work/install.log" 2>&1
+    rc=$?
+    tail -20 "$work/install.log"
+    echo "installer exit code: $rc"
+    rm -rf "$work"
+    wait_for sec_ok 600 || true
+  else
+    echo "Cloud Security agent missing and no CWP_KEY (SSM secret empty)"
+  fi
+fi
+
+echo "Cloud Monitor agent (barad): $(mon_ok && echo running || echo MISSING)"
+echo "Cloud Security agent (YunJing): $(sec_ok && echo running || echo MISSING)"
 ls /usr/local/qcloud/
 ps -eo pid,user,comm | grep -Ei 'barad|sgagent|YD' | grep -v grep || true
-[ "$mon" = 1 ] && [ "$sec" = 1 ] || { echo "Tencent agents not running after 15 min"; exit 1; }
+mon_ok && sec_ok || { echo "Tencent agents not running"; exit 1; }

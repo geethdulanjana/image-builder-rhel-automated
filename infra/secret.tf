@@ -32,3 +32,13 @@ resource "tencentcloud_ssm_secret" "grub_pw_hash" {
   recovery_window_in_days = 0
   tags                    = local.common_tags
 }
+# Tencent Cloud Workload Protection (CWP) agent install key (the -k= value of the
+# console's Linux install command). Links installed agents to this account.
+# Terraform creates ONLY the container. Add the value by hand as version v1.
+resource "tencentcloud_ssm_secret" "cwp_install_key" {
+  secret_name             = "${local.name_prefix}-cwp-install-key"
+  description             = "CWP (host security) agent install key for golden images. Value set manually (version v1)."
+  is_enabled              = true
+  recovery_window_in_days = 0
+  tags                    = local.common_tags
+}

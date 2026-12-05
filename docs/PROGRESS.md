@@ -347,6 +347,7 @@ L2 v1.0.0 failures:
 | v1.0.6 boot "degraded": `tat_install.service` failed | Tencent TAT installer needs `unzip`; `dnf install` fails (no repos) | `unzip` added to packages (v1.0.7) |
 | v1.0.6 boot "degraded": `systemd-sysctl` cannot open `/etc/sysctl.d/99-sysctl.conf` (Permission denied) | Tencent first-boot setup rewrites `/etc/sysctl.conf` (adds `kernel.sysrq = 1`, `kernel.printk = 5`) with SELinux label `root_t`; `systemd_sysctl_t` may not read it (AVC denied read) | `cis-instance.service`: `restorecon -F /etc/sysctl.conf`, then restart `systemd-sysctl`. **Verified v1.0.7 after reboot** (`systemd-sysctl` not failed, `kernel.sysrq = 1`) |
 | v1.0.7 build: "Invalid section header '[Install]WantedBy=...'" | Editing mistake joined two lines in `cis-instance.service` | Fixed; playbook now runs `systemd-analyze verify` on `files/*.service` before the build |
+| Golden run 1: step `15-tencent-agents` timed out, Cloud Security (YunJing) missing | Tencent does not auto-install the CWP agent on this image (no attempt in logs); Cloud Monitor is installed | Step runs the CWP console install command with the install key from SSM |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
@@ -411,3 +412,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | **L2 v1.0.4 verified** (first boot): auditd exceptions applied, CIS L2 418 pass / 5 fail, all written exceptions. L2 base image steps 1-4 done. |
 | 2026-12-05 | Stages 3-5 built: `pipeline/golden.sh`, `pipeline/stage3/` (disk 50 GB split, placeholders, scan gate, cleanup), TAT command `run-golden`, COS `reports/` 365 days, CAM tag permissions. |
 | 2026-12-05 | Owner decision: bake Tencent Cloud Monitor and Cloud Security agents into the golden image (option B). Temp CVM launches with both enabled; new step `15-tencent-agents.sh`; E-01 added to the allowed lists. Allowed rule ids for E-02/E-03/E-05/E-06 confirmed from the scan. |
+| 2026-12-05 | Golden run 1: launch, TAT, cloud-init and disk step OK; Cloud Security agent not auto-installed. `15-tencent-agents.sh` now installs CWP with the console command; install key in new SSM secret `cwp-install-key`. |

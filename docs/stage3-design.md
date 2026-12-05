@@ -48,7 +48,7 @@ sequenceDiagram
 | Scan reports | Copied with `scp` as `tmpadmin` **before** cleanup, stored in COS `reports/<image-name>/` | TAT output is capped at 24 KB; the temp CVM has no COS credentials. |
 | Scan gate | Fail if any rule of the variant's profile fails that is not in `pipeline/stage3/allowed-failures-<variant>.txt`. `cvm-l2`: E-02, E-03, E-05 (2 rules), E-06. `cvm`: E-02, E-03. | Exceptions are explicit and reviewed in Git. |
 | Scan timing | Scan after all changes, just before cleanup | Cleanup only removes things (temp user, state); it cannot add CIS failures. |
-| Tencent Cloud Monitor and Cloud Security agents | **Baked into the golden image** (owner decision, option B). The temp CVM is launched with MonitorService and SecurityService enabled, Tencent installs both, `15-tencent-agents.sh` waits until they run (fails otherwise). The base image stays without them. | Agents present from first boot however an instance is launched. Their world-writable files fail one CIS rule: exception E-01, in the allowed list. They register with the instance id from metadata; `/etc/uuid` is removed in cleanup. |
+| Tencent Cloud Monitor and Cloud Security agents | **Baked into the golden image** (owner decision, option B). The temp CVM is launched with MonitorService and SecurityService enabled. Tencent installs **Cloud Monitor** at launch; it does **not** auto-install **Cloud Security (CWP)** on this image (first run: no attempt). `15-tencent-agents.sh` then runs the CWP console install command with the account install key from SSM (`rhel-img-pipeline-shared-cwp-install-key`, v1) and fails if either agent is not running. The base image stays without them. | Agents present from first boot however an instance is launched. Their world-writable files fail one CIS rule: exception E-01, in the allowed list. They register with the instance id from metadata; `/etc/uuid` is removed in cleanup. |
 | Disk layout | Golden image on a **50 GB** disk. `10-disk.sh` grows the LVM partition and PV, then extends `/` to 12 GiB, `/var` to 14 GiB, `/var/log` to 8 GiB (others unchanged; ~0.8 GiB free in the VG). It also installs `grow-rootvg.service`: instances launched with a **larger** disk grow the PV at boot and the extra space stays free in the VG (`lvextend -r` as needed). | Owner decision: use the full 50 GB for the partitions that need it. |
 | Failure handling | Temp CVM terminated on any failure; `keep_on_fail=1` keeps it for debugging | No orphaned paid instances. |
 | Base image selection | Parameter `base_image`: `latest` (newest NORMAL private image named `rhel10-cvm-cis-l1-*`) or an `img-` ID | Normal use needs no ID; a specific ID allows rebuilds. |
@@ -66,6 +66,11 @@ sequenceDiagram
 - Clear journal, audit and other logs, shell history, `/tmp`, `/var/tmp`.
 - Build the AIDE database last (`aide --init`), so it matches the golden image.
 - Deep Security / SOC agent identity reset: added with those agents.
+
+## 4a. Known risks
+
+- The CWP install key is part of the TAT invocation content for step `15-tencent-agents`, so it is visible in TAT invocation history to CAM users who can read TAT. Restrict TAT read access (E-04).
+- The CWP agent package is downloaded over HTTP (`uo.yd.tencentyun.com`, Tencent internal domain, the URL the CWP console gives) without a published checksum.
 
 ## 5. Infra and permission changes
 

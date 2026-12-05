@@ -54,3 +54,7 @@ output "grub_pw_secret_name" {
 output "tat_golden_command_id" {
   value = tencentcloud_tat_command.run_golden.id
 }
+
+output "cwp_key_secret_name" {
+  value = tencentcloud_ssm_secret.cwp_install_key.secret_name
+}
