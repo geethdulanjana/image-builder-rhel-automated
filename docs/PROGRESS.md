@@ -238,12 +238,12 @@ The 8 **L1** failures (these matter whatever level is chosen):
 | Rule | Cause | Fix | Status |
 |---|---|---|---|
 | Install sequoia-sq package | Package not in the request | Added to `packages` | v1.0.4 |
-| Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5 failed (SELinux, see section 6); fixed in v1.0.6, to verify |
+| Set existing passwords maximum age | `root` gets a password from **Tencent at launch** (last change = launch day) with max age 99999 | `cis-instance.service` runs `chage --maxdays 365 root` on every boot after cloud-init | v1.0.5 failed (SELinux, see section 6). Fix verified live on v1.0.5 test CVM (root max age 365); in v1.0.6 |
 | User initialization files mode 0740 or less | `/etc/skel` dotfiles were 0644 and are copied into every new home (e.g. `cloud-user` at launch) | `/etc/skel/.bash_logout`, `.bash_profile`, `.bashrc` installed with mode 0640 | **Verified v1.0.5** (files 0640; `tmpadmin`'s own files may still be 0644; it is removed in Stage 3) |
-| Boot loader password in grub2 | Needs a secret | PBKDF2 hash from SSM, baked into `/etc/default/grub-cis-user.cfg`; `cis-instance.service` installs it as `/boot/grub2/user.cfg` (see [CIS design notes](#cis-l1-design-notes)) | Hash staged correctly in v1.0.5; install step blocked by the same SELinux issue; v1.0.6, to verify |
+| Boot loader password in grub2 | Needs a secret | PBKDF2 hash from SSM, baked into `/etc/default/grub-cis-user.cfg`; `cis-instance.service` installs it as `/boot/grub2/user.cfg` (see [CIS design notes](#cis-l1-design-notes)) | Hash staged correctly in v1.0.5; install step blocked by the same SELinux issue. Fix verified live (`/boot/grub2/user.cfg` 0600, `boot_t`); in v1.0.6 |
 | journald and rsyslog not active together | Request enabled rsyslog | **Follow CIS:** rsyslog removed from packages and **masked**; journald is the log path | **Verified v1.0.5** (rsyslog inactive). SOC review pending. |
 | Install systemd-journal-remote | Same | Added to `packages` (forwarding to a log server configured later with SOC) | v1.0.5 |
-| No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` created by **Tencent monitor/security agents installed at launch**; the image itself passes | **Exception E-01** (see register) | Exception |
+| No world-writable files | `/etc/uuid` and files under `/usr/local/qcloud/` created by **Tencent monitor/security agents installed at launch**. With agents off, only `/etc/uuid` (0666, written by Tencent first-boot setup, no package owner) | `/etc/uuid`: `cis-instance.service` runs `chmod o-w` (v1.0.6). Agent files: **exception E-01** | v1.0.6 / Exception |
 | Limit users' SSH access | No `AllowGroups` in sshd | `/etc/ssh/sshd_config.d/10-cis-allowgroups.conf`: `AllowGroups wheel sshusers`; group `sshusers` created; `cloud-user` joins it via `cloud.cfg` | **Verified v1.0.5** (`sshd -T`: allowgroups wheel, sshusers; cloud-user in sshusers) |
 
 ### CIS L1 design notes
@@ -359,3 +359,4 @@ or exceptions applied in Stage 3 and recorded in a tailoring file for the scan g
 | 2026-12-05 | v1.0.5: CIS L1 fixes in the build (skel 0640, GRUB password from SSM, journald only with rsyslog masked, systemd-journal-remote, AllowGroups wheel sshusers, root max age via cis-instance.service). Exception register started (E-01 Tencent agents). |
 | 2026-12-05 | v1.0.5 verified: skel 0640, AllowGroups, sshusers, rsyslog inactive, sudo. `cis-instance.service` blocked by SELinux (init_t -> passwd_exec_t). v1.0.6 runs its commands via `sh`. |
 | 2026-12-05 | CIS L1 scan on v1.0.5: 305 pass / 4 fail (root max age, GRUB password: cis-instance fix pending; journal-upload: proposed exception E-02; world-writable: check whether Tencent agents were on the test CVM). |
+| 2026-12-05 | `cis-instance.service` via `sh` verified live (root max age 365, GRUB `user.cfg` installed, SELinux enforcing). `/etc/uuid` (Tencent, 0666) fixed by `chmod o-w` in the same service. Expected v1.0.6 L1: only journal-upload (E-02). |
