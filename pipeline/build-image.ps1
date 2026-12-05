@@ -106,7 +106,7 @@ switch ($Command) {
         if (-not $Arg1) { throw 'usage: .\build-image.ps1 render <request.json>' }
         $copy = (Get-Request $Arg1 | ConvertTo-Json -Depth 20) | ConvertFrom-Json   # deep copy
         foreach ($u in @($copy.customizations.users)) { if ($u -and $u.password) { $u.password = '***' } }
-        foreach ($f in @($copy.customizations.files)) { if ($f -and $f.path -eq '/etc/cis/grub-user.cfg') { $f.data = '***' } }
+        foreach ($f in @($copy.customizations.files)) { if ($f -and $f.path -eq '/etc/default/grub-cis-user.cfg') { $f.data = '***' } }
         $copy | ConvertTo-Json -Depth 20
     }
 

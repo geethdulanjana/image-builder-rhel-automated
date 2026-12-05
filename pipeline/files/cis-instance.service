@@ -10,8 +10,8 @@ Type=oneshot
 # Tencent sets the root password at launch with max age 99999. CIS: 365 days.
 ExecStart=/usr/bin/chage --maxdays 365 root
 # GRUB password: Image Builder may not write under /boot, so the hash is baked into
-# /etc/cis/grub-user.cfg (0600) and installed here. Takes effect from the next boot.
-ExecStart=/usr/bin/sh -c "[ -f /etc/cis/grub-user.cfg ] || exit 0; cmp -s /etc/cis/grub-user.cfg /boot/grub2/user.cfg || install -m 0600 -o root -g root /etc/cis/grub-user.cfg /boot/grub2/user.cfg"
+# /etc/default/grub-cis-user.cfg (0600) and installed here. Takes effect from the next boot.
+ExecStart=/usr/bin/sh -c "[ -f /etc/default/grub-cis-user.cfg ] || exit 0; cmp -s /etc/default/grub-cis-user.cfg /boot/grub2/user.cfg || install -m 0600 -o root -g root /etc/default/grub-cis-user.cfg /boot/grub2/user.cfg"
 
 [Install]
 WantedBy=cloud-init.target
