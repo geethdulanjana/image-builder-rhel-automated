@@ -1,0 +1,93 @@
+# Test Red Hat Satellite: runbook
+
+Purpose: a **test** Satellite (60-day evaluation) in the build VPC to prove registration
+and compliance tracking of golden-image CVMs before using the Non-Prod / Prod Satellites.
+Scope: **registration and compliance only** (no content sync). Design:
+[compliance-tracking-design.md](compliance-tracking-design.md).
+
+| Item | Value |
+|---|---|
+| FQDN | `satellite.imgpipe.internal` (Private DNS zone `imgpipe.internal` on the VPC) |
+| CVM | `SA5.2XLARGE32` (8 vCPU / 32 GB), RHEL 9 (Tencent public image), 100 GB system + 100 GB data disk (`/var/lib/pulp`) |
+| Network | subnet az1, SG `…-sg-satellite`: 22, 80, 443, 8443, 9090, 1883 from the VPC only |
+| Org / location | `ImagePipeline` / `ap-singapore` |
+| Terraform | `infra/satellite.tf` (`satellite_enabled`, off by default) |
+| Install | `satellite/install-satellite.sh` (interactive, once) |
+
+## 0. Before you start (Red Hat account)
+
+1. Get the **Red Hat Satellite evaluation** (redhat.com, 60 days) on your Red Hat account.
+2. In console.redhat.com > Inventory > **Activation keys**: create a key the Satellite
+   server itself registers with. Note the **organization ID**.
+3. In the Customer Portal > Subscriptions > **Subscription Allocations**: create an
+   allocation of type Satellite (matching version), add subscriptions, **export the
+   manifest** (`manifest.zip`). Needed in step 4.
+
+## 1. Create the CVM and DNS
+
+Pick the Tencent **public RHEL 9** image id in the CVM console (Images > Public images), then:
+
+```bash
+cd infra
+terraform plan -var satellite_enabled=true -var satellite_image_id=img-xxxxxxxx -out tfout
+terraform apply tfout
+terraform output satellite_fqdn satellite_private_ip
+```
+The plan should add the Satellite CVM, its SG, the Private DNS zone and one A record.
+
+## 2. Install Satellite (once, about 30-45 min)
+
+OrcaTerm passwordless login (root) on the Satellite CVM:
+```bash
+curl -fsSLO https://raw.githubusercontent.com/geethdulanjana/image-builder-rhel-automated/main/satellite/install-satellite.sh
+bash install-satellite.sh
+```
+It sets the hostname and `/etc/hosts`, mounts the data disk, registers the server to
+Red Hat (prompts for org ID and activation key), picks the newest `satellite-6.x` repo,
+installs, and runs `satellite-installer` with the **OpenSCAP plugin** and **pull-mode
+remote execution**. It prompts for the new **admin password** (store it in the vault).
+Log: `/root/install-satellite.log`.
+
+## 3. Check
+
+```bash
+satellite-maintain service status | tail -3
+hammer ping
+```
+UI: `https://satellite.imgpipe.internal` (from a host in the VPC, e.g. an SSH tunnel through
+the builder). `hammer` asks for `admin` and the password.
+
+## 4. Manifest, activation key, SCAP content
+
+Copy `manifest.zip` to the Satellite (for example via COS and `coscli`), then:
+```bash
+ORG=ImagePipeline
+hammer subscription upload --organization "$ORG" --file manifest.zip
+hammer activation-key create --organization "$ORG" --name golden-cvm-test \
+  --lifecycle-environment Library --content-view "Default Organization View" --unlimited-hosts
+```
+SCAP content: copy `/usr/share/xml/scap/ssg/content/ssg-rhel10-ds.xml` from a golden-image
+test CVM (same SSG version as the image), then:
+```bash
+hammer scap-content create --organization "$ORG" --title "SSG RHEL 10 (golden image)" \
+  --scap-file ssg-rhel10-ds.xml
+```
+
+## 5. Register a golden-image test CVM by hand (proves the path)
+
+On a golden-image test CVM, as root:
+```bash
+curl -fsS -o /root/katello-ca.rpm http://satellite.imgpipe.internal/pub/katello-ca-consumer-latest.noarch.rpm
+rpm -Uvh /root/katello-ca.rpm
+subscription-manager register --org=ImagePipeline --activationkey=golden-cvm-test
+```
+The host should appear in Satellite > Hosts. After this works, the pipeline gets the
+automatic first-boot registration and the tailoring/compliance policy (design section 6).
+
+## Notes
+
+- Test system: `satellite-installer` keeps the admin password in its answers file
+  (`/etc/foreman-installer/scenarios.d/satellite-answers.yaml`, root only).
+- The evaluation expires after 60 days; registered test hosts then stop receiving content.
+- Remove: unregister hosts, then `terraform apply -var satellite_enabled=false`
+  (the Private DNS zone stays; the A record is removed).

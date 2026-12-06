@@ -1,6 +1,6 @@
 # Compliance tracking and Satellite registration (design, for review)
 
-Status: **draft, waiting for inputs** (section 7). Nothing is built yet.
+Status: **draft**. A **test Satellite** (evaluation, registration + compliance only) is being built first to prove the design: [satellite-test.md](satellite-test.md). Inputs for the real Non-Prod / Prod Satellites (section 7) still needed later.
 
 ## 1. Goal
 
