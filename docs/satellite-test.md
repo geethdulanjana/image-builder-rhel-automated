@@ -94,6 +94,20 @@ hammer scap-content create --organization "$ORG" --title "SSG RHEL 10 (golden im
   --scap-file ssg-rhel10-ds.xml
 ```
 
+### Tailoring file and compliance policy
+
+The tailoring file = CIS profile minus the written exceptions (built from
+`pipeline/stage3/allowed-failures-cvm-l2.txt` in Git), so a host that still matches the
+golden image scores 100% and any failure is drift:
+```bash
+curl -fsSLO https://raw.githubusercontent.com/geethdulanjana/image-builder-rhel-automated/main/satellite/make-tailoring.sh
+bash make-tailoring.sh cvm-l2 /root/usr/share/xml/scap/ssg/content/ssg-rhel10-ds.xml /root/tailoring-golden-cvm-l2.xml
+hammer tailoring-file create --organization ImagePipeline --name "golden-cvm-l2" \
+  --scap-file /root/tailoring-golden-cvm-l2.xml
+```
+The compliance policy (SCAP content + CIS L2 profile + this tailoring file, schedule,
+host group) is created after the first host is registered.
+
 ## 5. Register a golden-image test CVM by hand (proves the path)
 
 On a golden-image test CVM, as root:
