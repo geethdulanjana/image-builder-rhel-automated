@@ -21,12 +21,13 @@ case $VARIANT in
   *) echo "variant must be cvm-l2 or cvm" >&2; exit 2 ;;
 esac
 [ -f "$DS" ] || { echo "missing $DS" >&2; exit 1; }
-grep -q "Profile id=\"$PROFILE\"" "$DS" || { echo "profile $PROFILE not in $DS" >&2; exit 1; }
+grep -qF "id=\"$PROFILE\"" "$DS" || { echo "profile $PROFILE not in $DS" >&2; exit 1; }
 
 RULES=$(curl -fsS "$REPO_RAW/pipeline/stage3/allowed-failures-$VARIANT.txt" | sed 's/#.*//' | awk 'NF{print $1}')
 [ -n "$RULES" ] || { echo "allowed-failures list is empty" >&2; exit 1; }
 for r in $RULES; do
-  grep -q "Rule id=\"$r\"" "$DS" || { echo "rule $r not found in $DS (SSG version mismatch?)" >&2; exit 1; }
+  # attribute order in the datastream varies (<xccdf-1.2:Rule selected=".." id=".."), so match the id only
+  grep -qF "id=\"$r\"" "$DS" || { echo "rule $r not found in $DS (SSG version mismatch?)" >&2; exit 1; }
 done
 
 NEW_ID="xccdf_org.imgpipe_profile_golden_${VARIANT//-/_}"

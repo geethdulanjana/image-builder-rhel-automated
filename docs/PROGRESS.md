@@ -437,3 +437,4 @@ L2 v1.0.0 failures:
 | 2026-12-06 | **Test Satellite 6.19 installed and running** (`satellite-imgpipe.dialog.lk`, all services OK). Public UI for testing: `infra/satellite-clb.tf` (public CLB TCP 443 pass-through, admin IP allow-list, off by default); `modules/clb` restored. |
 | 2026-12-06 | Satellite UI reachable via the CLB domain (laptop hosts file locked by policy). SSG 0.1.82 on both, but the RHEL 9 package lacks `ssg-rhel10-ds.xml`: golden pipeline now stores the exact datastream and SSG version with the reports in COS. |
 | 2026-12-06 | Satellite: SCAP content SSG RHEL 10 0.1.82 created (datastream from the RHEL 10 package). `satellite/make-tailoring.sh` builds the drift baseline tailoring file from the allowed-exceptions list in Git. |
+| 2026-12-06 | Satellite: tailoring file `golden-cvm-l2` created (profile `xccdf_org.imgpipe_profile_golden_cvm_l2` = CIS L2 minus E-01/02/03/05/06). `make-tailoring.sh` rule check fixed (attribute order). |
