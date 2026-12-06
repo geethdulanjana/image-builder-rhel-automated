@@ -56,6 +56,19 @@ subscription-manager repos --disable='*' \
   --enable="satellite-$VER-for-rhel-9-x86_64-rpms" --enable="satellite-maintenance-$VER-for-rhel-9-x86_64-rpms"
 
 say "4. packages"
+# A newly activated subscription reaches the Red Hat CDN path by path; until then some
+# repos answer 403. Wait (up to 30 min) until every enabled repo downloads.
+REPOS="rhel-9-for-x86_64-baseos-rpms rhel-9-for-x86_64-appstream-rpms satellite-$VER-for-rhel-9-x86_64-rpms satellite-maintenance-$VER-for-rhel-9-x86_64-rpms"
+for i in $(seq 1 30); do
+  bad=""
+  dnf -q clean all >/dev/null 2>&1
+  for r in $REPOS; do dnf -q makecache --repo "$r" >/dev/null 2>&1 || bad="$bad $r"; done
+  [ -z "$bad" ] && break
+  echo "not yet available (HTTP 403 while the subscription propagates):$bad; retry in 60s ($i/30)"
+  subscription-manager refresh >/dev/null 2>&1 || true
+  sleep 60
+done
+[ -z "$bad" ] || { echo "repos still failing after 30 min:$bad"; exit 1; }
 dnf -y upgrade
 dnf -y install satellite chrony
 systemctl enable --now chronyd
