@@ -13,13 +13,13 @@ variable "satellite_enabled" {
 variable "satellite_image_id" {
   description = "Tencent public RHEL 9 image for the Satellite server (Satellite runs on RHEL 9)."
   type        = string
-  default     = ""
+  default     = "img-no79qnob"
 }
 
 variable "satellite_instance_type" {
-  description = "8 vCPU / 32 GB (Red Hat minimum is 4 vCPU / 20 GB)."
+  description = "4 vCPU / 32 GB memory-optimised (Red Hat minimum 4 vCPU / 20 GB). The account allows only listed types (CAM deny policy 287576758)."
   type        = string
-  default     = "SA5.2XLARGE32"
+  default     = "MA5.LARGE32"
 }
 
 variable "satellite_data_disk_size" {

@@ -14,7 +14,7 @@ variable "test_image_id" {
 variable "test_cloud_monitor" {
   description = "Enable Tencent Cloud Monitor at launch. true when testing a golden image (agent baked in, as in Prod); false for base images."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "test_instance_type" {

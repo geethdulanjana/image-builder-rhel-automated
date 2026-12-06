@@ -8,7 +8,7 @@ Scope: **registration and compliance only** (no content sync). Design:
 | Item | Value |
 |---|---|
 | FQDN | `satellite.imgpipe.internal` (Private DNS zone `imgpipe.internal` on the VPC) |
-| CVM | `SA5.2XLARGE32` (8 vCPU / 32 GB), RHEL 9 (Tencent public image), 100 GB system + 100 GB data disk (`/var/lib/pulp`) |
+| CVM | `MA5.LARGE32` (4 vCPU / 32 GB; the account only allows listed instance types), RHEL 9 (Tencent public image), 100 GB system + 100 GB data disk (`/var/lib/pulp`) |
 | Network | subnet az1, SG `…-sg-satellite`: 22, 80, 443, 8443, 9090, 1883 from the VPC only |
 | Org / location | `ImagePipeline` / `ap-singapore` |
 | Terraform | `infra/satellite.tf` (`satellite_enabled`, off by default) |

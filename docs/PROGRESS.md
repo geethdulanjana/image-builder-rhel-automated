@@ -351,6 +351,8 @@ L2 v1.0.0 failures:
 | Golden `img-j5623eoy` still contains `tmpadmin` (pipeline key + sudo password) | Likely: `userdel` refused because the SSH report copy (as `tmpadmin`) left its systemd session running; cleanup hid the error | Cleanup ends the session, force-deletes, and **fails the run** if `tmpadmin` remains. `img-j5623eoy`: **do not use, delete** |
 | Golden image: `cloud-user` (with the temp CVM's home) and root's `authorized_keys` baked in | Cleanup did not remove per-instance login state | Cleanup deletes `cloud-user` (cloud-init recreates it per instance) and `/root/.ssh/authorized_keys`; fails if any `authorized_keys` remains |
 | Launch key pair cannot log in | Tencent writes the key pair into **root's** `authorized_keys`; `cloud-user`'s stays empty; CIS blocks root SSH | **Owner decision:** keep `cloud-user` (created by cloud-init on each instance, no sudo, **no keys**); no key-pair login. Admin via TAT / OrcaTerm; OS team or later tooling may add keys to `cloud-user` or their own users |
+| Satellite apply: `cvm:RunInstances` denied for `SA5.2XLARGE32` | Account CAM deny policy allows only listed instance types | `MA5.LARGE32` (4 vCPU / 32 GB) |
+| Satellite apply: Private DNS `IllegalDomainTld` | Tencent Private DNS does not accept `.internal` | Zone name to be confirmed (proposed `imgpipe.dialog.lk`) |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
