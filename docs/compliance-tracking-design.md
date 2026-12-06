@@ -63,11 +63,11 @@ This is the chosen scan method (section 3 alternative): a weekly systemd timer o
 | Piece | Setting |
 |---|---|
 | Satellite | REX script mode `ssh` (`satellite-installer --foreman-proxy-plugin-remote-execution-script-mode=ssh`); settings `remote_execution_ssh_user = satrex`, `remote_execution_effective_user = root`, `remote_execution_effective_user_method = sudo`, `remote_execution_connect_by_ip = true`; smart proxy remote working dir `/var/lib/satrex-rex` |
-| Host | user `satrex` (locked, no password, group `sshusers`), `authorized_keys` = Satellite key (`https://<satellite>:9090/ssh/pubkey`), `/etc/sudoers.d/50-satrex`: `satrex ALL=(ALL) NOPASSWD: ALL` (exception E-07), dir `/var/lib/satrex-rex` (0700, satrex) |
+| Host | user `satrex` (group `sshusers`), `authorized_keys` = Satellite key (`https://<satellite>:9090/ssh/pubkey`), `/etc/sudoers.d/50-satrex`: `satrex ALL=(ALL) ALL` (**sudo with password**, CIS kept; password from `pwmake`, stored hidden in Satellite as `remote_execution_effective_user_password`), dir `/var/lib/satrex-rex` (0700, satrex). NOPASSWD (E-07) was tested and withdrawn. |
 | Network | SSH 22 to hosts **from the Satellite/Capsule IP only** |
 | Result | job "Run Command" ran as root (`uid=0`), exit 0 |
 
-Why not sudo with a password: CIS pwquality (min 14 chars, 4 classes), 365-day expiry and faillock make one shared password per fleet fragile; it failed in testing.
+Sudo password requirements under CIS: pwquality (min 14 chars, 4 classes, no long repeats/sequences; first attempt failed because `passwd` rejected the password and left the account locked), 365-day maximum age (rotation needed on all hosts and in Satellite before expiry), faillock (a wrong password in Satellite locks `satrex`).
 
 ## 3. Remote execution: an important constraint
 
