@@ -1,7 +1,7 @@
 # CIS L2 rules allowed to fail in the golden image scan gate (written exceptions in
 # docs/PROGRESS.md). One XCCDF rule id per line; text after # is a comment.
 # Any other failing rule stops the pipeline.
-xccdf_org.ssgproject.content_rule_file_permissions_unauthorized_world_writable # E-01 (Tencent agents; verify id on first run)
+xccdf_org.ssgproject.content_rule_file_permissions_unauthorized_world_writable # E-01 (Tencent Cloud Monitor files; id confirmed 2026-12-05)
 xccdf_org.ssgproject.content_rule_grub2_password                              # E-03
 xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled      # E-02
 xccdf_org.ssgproject.content_rule_auditd_data_disk_full_action                # E-05
