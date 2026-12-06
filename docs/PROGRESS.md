@@ -5,7 +5,7 @@
 | Owner | Geeth Dulanjana (Cloudops) |
 | Last updated | 2026-12-05 |
 | Current focus | RHEL 10.2 regular CVM image (TKE image paused) |
-| Status | Stages 1 and 2 automated and verified. Base images: **L2 `rhel10-cvm-cis-l2-v1.0.4`** (CIS L2 418 pass / 5 fail, all written exceptions E-02, E-03, E-05, E-06) and L1 v1.0.8 (fallback). Pending: InfoSec sign-off E-01..E-06, Stage 3. |
+| Status | Stages 1-5 automated and verified. Base: **L2 `rhel10-cvm-cis-l2-v1.0.4`** (L1 v1.0.8 fallback). **Golden L2 image verified** (CIS L2 417 pass / 6 fail, all written exceptions). Pending: InfoSec sign-off E-01..E-06, agents/users placeholders, Stage 6 (distribution). |
 
 This document is the running record of the project: what is built, why it was
 built that way, what was tested, and what is still open. Update it at the end
@@ -60,9 +60,9 @@ flowchart LR
 |---|---|---|
 | 1 | Build the base qcow2 with Red Hat Image Builder | **Done, automated** |
 | 2 | Upload to COS, import as a Tencent custom image | **Done, automated** |
-| 3 | Temp CVM: SOC agents, OS team users, extra hardening | **First run succeeded** (golden image created), verification pending ([stage3-design.md](stage3-design.md)); disk layout done, agents/users/hardening placeholders |
-| 4 | OpenSCAP scan gate, cleanup before snapshot | **First run succeeded** (golden image created), verification pending (`stage3/80-scan.sh`, `90-cleanup.sh`) |
-| 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | **First run succeeded** (golden image created), verification pending (`golden.sh`) |
+| 3 | Temp CVM: SOC agents, OS team users, extra hardening | **Done, verified** (second golden image) ([stage3-design.md](stage3-design.md)); disk layout done, agents/users/hardening placeholders |
+| 4 | OpenSCAP scan gate, cleanup before snapshot | **Done, verified** (second golden image) (`stage3/80-scan.sh`, `90-cleanup.sh`) |
+| 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | **Done, verified** (second golden image) (`golden.sh`) |
 | 6 | Share to Non-Prod, test, approve, share to Prod, SCP | Not started |
 
 ## 3. What is built
@@ -424,3 +424,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | Golden `img-j5623eoy` test: partitions, VG free 820 MiB, units, Cloud Monitor agent, new machine-id/host keys, scan 417/6 OK. **Defect: `tmpadmin` not removed** (image must not be used). `cloud-user` SSH login refused (investigating). Cleanup fixed to remove `tmpadmin` reliably or fail. |
 | 2026-12-05 | Golden test: cleanup log confirms hidden `userdel` failure; `tmpadmin` usable with the pipeline key. `cloud-user` baked from the temp CVM; Tencent puts the launch key in root's `authorized_keys` only. Cleanup now removes `cloud-user` and root's keys. Key-pair login design pending. |
 | 2026-12-05 | Reverted "no default user". Owner decision: `cloud-user` exists on each instance with no sudo and no keys; launch key pair not used for login. Admin via TAT / OrcaTerm. |
+| 2026-12-05 | **Second golden image verified**: no `tmpadmin`, fresh `cloud-user` (no keys, no sudo), `running` with 0 failed units, partitions 12/14/8/8 GiB, Cloud Monitor agent running, CIS L2 417 pass / 6 fail (E-01, E-02, E-03, E-05 x2, E-06). First image `img-j5623eoy` to be deleted. |
