@@ -12,3 +12,8 @@ dist/
 .terraform.lock.hcl
 infra/tfout
 infra/terraform.tfvarscoscli_output/
+# Red Hat Satellite manifest: contains the subscription consumer certificate and private key
+satellite/consumer_export/
+satellite/signature
+*manifest*.zip
+consumer_export.zip
