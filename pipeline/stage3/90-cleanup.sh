@@ -35,6 +35,16 @@ leftover=$(find /home /root -name authorized_keys -size +0 2>/dev/null)
 [ -z "$leftover" ] || { echo "ERROR: authorized_keys left: $leftover"; exit 1; }
 echo "no authorized_keys left in /home or /root"
 
+echo "== Satellite / subscription state (instances register at first boot)"
+subscription-manager unregister >/dev/null 2>&1 || true
+subscription-manager clean >/dev/null 2>&1 || true
+rm -rf /etc/pki/consumer/* /etc/rhsm/facts/golden_image.facts
+rm -f /etc/sysconfig/satellite /etc/golden-satellite.conf /var/lib/satellite-register.done
+rm -rf /var/lib/golden-compliance /var/lib/satrex-rex/*
+usermod -p '!' satrex 2>/dev/null || true
+: > /home/satrex/.ssh/authorized_keys 2>/dev/null || true
+systemctl is-enabled satellite-register.service >/dev/null 2>&1 || { echo "ERROR: satellite-register.service not enabled"; exit 1; }
+
 echo "== agent identities"
 # Deep Security / SOC agents: reset per vendor instructions here (see 20-agents.sh).
 

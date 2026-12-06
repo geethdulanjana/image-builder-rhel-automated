@@ -1,0 +1,10 @@
+<%#
+kind: job_template
+name: Golden compliance scan
+job_category: Compliance
+description_format: Golden compliance scan
+provider_type: script
+-%>
+# Runs on golden-image hosts (installed by pipeline/stage3/25-satellite-client.sh):
+# OpenSCAP with the golden tailoring, ARF upload to this Satellite's compliance policy.
+/usr/local/sbin/golden-compliance-scan

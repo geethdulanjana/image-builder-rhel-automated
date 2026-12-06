@@ -126,3 +126,67 @@ automatic first-boot registration and the tailoring/compliance policy (design se
 - The evaluation expires after 60 days; registered test hosts then stop receiving content.
 - Remove: unregister hosts, `terraform apply -var satellite_enabled=false`, then delete the
   `satellite-imgpipe` A record in `dialog.lk` by hand.
+
+## 6. Golden images: automatic registration and weekly compliance scans
+
+From golden images that contain `25-satellite-client.sh` (pipeline commit after 2026-12-06).
+
+### 6.1 Satellite, once
+
+```bash
+ORG=ImagePipeline; LOC=ap-singapore
+# SSH remote execution as satrex with sudo + password
+satellite-installer --foreman-proxy-plugin-remote-execution-script-mode=ssh \
+  --foreman-proxy-plugin-remote-execution-script-remote-working-dir=/var/lib/satrex-rex
+hammer settings set --name remote_execution_ssh_user --value satrex
+hammer settings set --name remote_execution_effective_user --value root
+hammer settings set --name remote_execution_effective_user_method --value sudo
+hammer settings set --name remote_execution_connect_by_ip --value true
+P=$(pwmake 128); echo "$P"        # vault; the hash goes into user data (openssl passwd -6)
+hammer global-parameter set --name remote_execution_effective_user_password --value "$P" \
+  --parameter-type string --hidden-value true; unset P
+# job template
+curl -fsSLO https://raw.githubusercontent.com/geethdulanjana/image-builder-rhel-automated/main/satellite/golden-compliance-scan.erb
+hammer job-template import --organization "$ORG" --location "$LOC" --file golden-compliance-scan.erb
+```
+
+### 6.2 Per golden build: baseline
+
+Each golden build stores `tailoring-golden-cvm-l2.xml` (and the datastream) in COS
+`reports/<golden name>/`. Copy it to the Satellite, then:
+```bash
+cp tailoring-golden-cvm-l2.xml /var/www/html/pub/golden/ && restorecon -R /var/www/html/pub/golden
+hammer tailoring-file update --organization ImagePipeline --name golden-cvm-l2 --scap-file tailoring-golden-cvm-l2.xml
+```
+Hosts download `http://<satellite>/pub/golden/tailoring-golden-cvm-l2.xml` at each scan.
+
+### 6.3 Weekly scan (recurring job)
+
+```bash
+hammer job-invocation create --job-template "Golden compliance scan" \
+  --search-query 'facts.golden_variant = cvm-l2' --cron-line "0 3 * * 0"
+```
+(Sunday 03:00. If the fact search matches nothing, use a host group or `name ~ ...`.)
+The first scan of each host runs locally right after it registers.
+
+### 6.4 Launch user data (each account's launch template / Terraform / node pool)
+
+```yaml
+#cloud-config
+write_files:
+  - path: /etc/sysconfig/satellite
+    permissions: '0600'
+    owner: root:root
+    content: |
+      SATELLITE_FQDN=satellite-imgpipe.dialog.lk
+      SATELLITE_ORG=ImagePipeline
+      SATELLITE_ACTIVATION_KEY=golden-cvm-test
+      SATELLITE_POLICY_ID=1
+      SATELLITE_TAILORING=tailoring-golden-cvm-l2.xml
+      SATREX_PASSWORD_HASH='$6$...output of: openssl passwd -6 ...'
+```
+At first boot `satellite-register.service` installs the Satellite CA, registers (image facts
+`golden_*` from `/etc/golden-image-release`), sets the `satrex` password hash (aging 1/365/7),
+installs the Satellite SSH key for `satrex`, writes `/etc/golden-satellite.conf`, deletes the
+user-data file, then runs the first compliance scan. Log: `journalctl -u satellite-register`.
+Network per account: hosts -> Satellite 80/443/9090; Satellite -> hosts 22.

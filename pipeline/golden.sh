@@ -152,9 +152,15 @@ printf 'cloud-init status --wait >/dev/null 2>&1 || true\ncloud-init status --lo
 tat_run 00-wait "$RDIR/.wait.sh" 1800 || die "cloud-init wait failed"
 rm -f "$RDIR/.wait.sh"
 
+# Image identity for 25-satellite-client.sh (/etc/golden-image-release).
+IDENT_ENV=$(printf 'export GOLD_NAME=%q BASE_ID=%q BASE_NAME=%q VARIANT=%q CIS=%q GIT_COMMIT=%q' \
+  "$GOLD_NAME" "$BASE_ID" "$BASE_NAME" "$VARIANT" "$CIS" "${GIT_COMMIT:-unknown}")
+
 for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   name=$(basename "$f" .sh)
-  tat_run "$name" "$f" 3600 || die "step $name failed"
+  extra=""
+  [[ $name == 25-satellite-client ]] && extra=$IDENT_ENV
+  tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
 done
 
 SCAN_OK=1
@@ -172,6 +178,14 @@ else
   [[ $SCAN_OK == 1 ]] && die "scan passed but reports could not be copied; not creating an image without evidence"
 fi
 rm -f "$KEYFILE"; KEYFILE=""
+# Satellite drift baseline for this build: CIS profile minus the allowed exceptions,
+# made from the exact datastream the image was scanned with.
+if [[ -f $RDIR/ssg-rhel10-ds.xml ]]; then
+  REPO_RAW="file://$DIR/.." bash "$DIR/../satellite/make-tailoring.sh" "$VARIANT" \
+    "$RDIR/ssg-rhel10-ds.xml" "$RDIR/tailoring-golden-$VARIANT.xml" > "$RDIR/tailoring.log" 2>&1 \
+    && log "tailoring file: tailoring-golden-$VARIANT.xml" \
+    || log "WARNING: tailoring file not created (see tailoring.log)"
+fi
 for f in "$RDIR"/*; do
   [[ -f $f ]] && "$DIR/import-to-tencent.sh" put "$f" "reports/$GOLD_NAME/$(basename "$f")" >/dev/null
 done
