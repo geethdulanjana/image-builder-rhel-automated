@@ -18,6 +18,23 @@ fi
 echo "tmpadmin removed"
 rm -f /etc/sudoers.d/90-cloud-init-users
 
+echo "== per-instance login state"
+# cloud-user was created by cloud-init on the temp CVM; remove it so cloud-init
+# creates it fresh on every instance (no keys from the build).
+if id cloud-user >/dev/null 2>&1; then
+  loginctl terminate-user cloud-user 2>/dev/null || true
+  pkill -KILL -u cloud-user 2>/dev/null || true
+  sleep 1
+  userdel -r -f cloud-user || echo "userdel cloud-user returned $?"
+fi
+id cloud-user >/dev/null 2>&1 && { echo "ERROR: cloud-user still present"; exit 1; }
+echo "cloud-user removed (recreated by cloud-init at first boot)"
+# Tencent writes the launch key pair into root's authorized_keys; drop the temp CVM key.
+rm -f /root/.ssh/authorized_keys
+leftover=$(find /home /root -name authorized_keys -size +0 2>/dev/null)
+[ -z "$leftover" ] || { echo "ERROR: authorized_keys left: $leftover"; exit 1; }
+echo "no authorized_keys left in /home or /root"
+
 echo "== agent identities"
 # Deep Security / SOC agents: reset per vendor instructions here (see 20-agents.sh).
 
