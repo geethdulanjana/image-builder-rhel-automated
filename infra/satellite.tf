@@ -7,7 +7,7 @@
 variable "satellite_enabled" {
   description = "Create the test Satellite CVM."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "satellite_image_id" {

@@ -21,7 +21,7 @@ variable "test_cloud_monitor" {
 variable "test_user_data_file" {
   description = "Optional local cloud-config file passed as user data (e.g. the Satellite snippet). Keep it out of Git: *.userdata.yaml is ignored."
   type        = string
-  default     = ""
+  default     = "satellite.userdata.yaml"
 }
 
 variable "test_instance_type" {

@@ -119,14 +119,6 @@ subscription-manager register --org=ImagePipeline --activationkey=golden-cvm-tes
 The host should appear in Satellite > Hosts. After this works, the pipeline gets the
 automatic first-boot registration and the tailoring/compliance policy (design section 6).
 
-## Notes
-
-- Test system: `satellite-installer` keeps the admin password in its answers file
-  (`/etc/foreman-installer/scenarios.d/satellite-answers.yaml`, root only).
-- The evaluation expires after 60 days; registered test hosts then stop receiving content.
-- Remove: unregister hosts, `terraform apply -var satellite_enabled=false`, then delete the
-  `satellite-imgpipe` A record in `dialog.lk` by hand.
-
 ## 6. Golden images: automatic registration and weekly compliance scans
 
 From golden images that contain `25-satellite-client.sh` (pipeline commit after 2026-12-06).
@@ -198,3 +190,11 @@ At first boot `satellite-register.service` installs the Satellite CA, registers 
 installs the Satellite SSH key for `satrex`, writes `/etc/golden-satellite.conf`, deletes the
 user-data file, then runs the first compliance scan. Log: `journalctl -u satellite-register`.
 Network per account: hosts -> Satellite 80/443/9090; Satellite -> hosts 22.
+
+## Notes
+
+- Test system: `satellite-installer` keeps the admin password in its answers file
+  (`/etc/foreman-installer/scenarios.d/satellite-answers.yaml`, root only).
+- The evaluation expires after 60 days; registered test hosts then stop receiving content.
+- Remove: unregister hosts, `terraform apply -var satellite_enabled=false`, then delete the
+  `satellite-imgpipe` A record in `dialog.lk` by hand.

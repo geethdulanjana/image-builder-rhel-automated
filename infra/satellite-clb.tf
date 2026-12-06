@@ -10,7 +10,7 @@
 variable "satellite_public_ui" {
   description = "Create a public CLB for the Satellite UI (testing only)."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "satellite_ui_admin_cidrs" {
