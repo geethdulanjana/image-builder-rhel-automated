@@ -8,7 +8,7 @@
 # Prompts: Red Hat org ID + activation key (console.redhat.com > Inventory > Activation
 # keys), Satellite admin password. Nothing secret is written to disk or logs.
 set -euo pipefail
-FQDN=${FQDN:-satellite.imgpipe.internal}
+FQDN=${FQDN:-satellite-imgpipe.dialog.lk}
 ORG=${ORG:-ImagePipeline}
 LOC=${LOC:-ap-singapore}
 DATA_DEV=${DATA_DEV:-/dev/vdb}

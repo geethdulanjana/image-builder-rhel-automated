@@ -352,7 +352,7 @@ L2 v1.0.0 failures:
 | Golden image: `cloud-user` (with the temp CVM's home) and root's `authorized_keys` baked in | Cleanup did not remove per-instance login state | Cleanup deletes `cloud-user` (cloud-init recreates it per instance) and `/root/.ssh/authorized_keys`; fails if any `authorized_keys` remains |
 | Launch key pair cannot log in | Tencent writes the key pair into **root's** `authorized_keys`; `cloud-user`'s stays empty; CIS blocks root SSH | **Owner decision:** keep `cloud-user` (created by cloud-init on each instance, no sudo, **no keys**); no key-pair login. Admin via TAT / OrcaTerm; OS team or later tooling may add keys to `cloud-user` or their own users |
 | Satellite apply: `cvm:RunInstances` denied for `SA5.2XLARGE32` | Account CAM deny policy allows only listed instance types | `MA5.LARGE32` (4 vCPU / 32 GB) |
-| Satellite apply: Private DNS `IllegalDomainTld` | Tencent Private DNS does not accept `.internal` | Zone name to be confirmed (proposed `imgpipe.dialog.lk`) |
+| Satellite apply: Private DNS `IllegalDomainTld` | Tencent Private DNS does not accept `.internal` | Owner decision: no DNS in Terraform; A record `satellite-imgpipe.dialog.lk` added by hand in the existing Private DNS zone `dialog.lk` |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
@@ -430,3 +430,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | **Second golden image verified**: no `tmpadmin`, fresh `cloud-user` (no keys, no sudo), `running` with 0 failed units, partitions 12/14/8/8 GiB, Cloud Monitor agent running, CIS L2 417 pass / 6 fail (E-01, E-02, E-03, E-05 x2, E-06). First image `img-j5623eoy` to be deleted. |
 | 2026-12-05 | Golden L2 image reboot test OK. New requirement: track compliance of every CVM from the golden image (drift vs baseline) and register all servers to Non-Prod/Prod Satellite. Design drafted: `docs/compliance-tracking-design.md`. |
 | 2026-12-05 | Test Satellite (owner decision: evaluation, Private DNS `imgpipe.internal`, registration + compliance only, 8 vCPU / 32 GB): `infra/satellite.tf` (off by default), `satellite/install-satellite.sh`, runbook `docs/satellite-test.md`. |
+| 2026-12-06 | Satellite: DNS removed from Terraform; FQDN `satellite-imgpipe.dialog.lk` (record by hand in existing private zone `dialog.lk`). Instance type `MA5.LARGE32`. |

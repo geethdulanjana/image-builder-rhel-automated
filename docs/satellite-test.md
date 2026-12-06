@@ -7,7 +7,7 @@ Scope: **registration and compliance only** (no content sync). Design:
 
 | Item | Value |
 |---|---|
-| FQDN | `satellite.imgpipe.internal` (Private DNS zone `imgpipe.internal` on the VPC) |
+| FQDN | `satellite-imgpipe.dialog.lk`: A record added **by hand** in the existing Private DNS zone `dialog.lk`; the build VPC must be attached to that zone |
 | CVM | `MA5.LARGE32` (4 vCPU / 32 GB; the account only allows listed instance types), RHEL 9 (Tencent public image), 100 GB system + 100 GB data disk (`/var/lib/pulp`) |
 | Network | subnet az1, SG `…-sg-satellite`: 22, 80, 443, 8443, 9090, 1883 from the VPC only |
 | Org / location | `ImagePipeline` / `ap-singapore` |
@@ -33,7 +33,13 @@ terraform plan -var satellite_enabled=true -var satellite_image_id=img-xxxxxxxx 
 terraform apply tfout
 terraform output satellite_fqdn satellite_private_ip
 ```
-The plan should add the Satellite CVM, its SG, the Private DNS zone and one A record.
+The plan should add the Satellite CVM and its SG (no DNS).
+
+Then, by hand in the Private DNS console, zone **`dialog.lk`**:
+1. Add an **A record** `satellite-imgpipe` -> the `satellite_private_ip` output (TTL 300).
+2. Make sure the zone is **associated with the build VPC** (`terraform output vpc_id`).
+   Without it, CVMs in this VPC cannot resolve the name.
+3. Check from the builder: `getent hosts satellite-imgpipe.dialog.lk`.
 
 ## 2. Install Satellite (once, about 30-45 min)
 
@@ -54,7 +60,7 @@ Log: `/root/install-satellite.log`.
 satellite-maintain service status | tail -3
 hammer ping
 ```
-UI: `https://satellite.imgpipe.internal` (from a host in the VPC, e.g. an SSH tunnel through
+UI: `https://satellite-imgpipe.dialog.lk` (from a host in the VPC, e.g. an SSH tunnel through
 the builder). `hammer` asks for `admin` and the password.
 
 ## 4. Manifest, activation key, SCAP content
@@ -77,7 +83,7 @@ hammer scap-content create --organization "$ORG" --title "SSG RHEL 10 (golden im
 
 On a golden-image test CVM, as root:
 ```bash
-curl -fsS -o /root/katello-ca.rpm http://satellite.imgpipe.internal/pub/katello-ca-consumer-latest.noarch.rpm
+curl -fsS -o /root/katello-ca.rpm http://satellite-imgpipe.dialog.lk/pub/katello-ca-consumer-latest.noarch.rpm
 rpm -Uvh /root/katello-ca.rpm
 subscription-manager register --org=ImagePipeline --activationkey=golden-cvm-test
 ```
@@ -89,5 +95,5 @@ automatic first-boot registration and the tailoring/compliance policy (design se
 - Test system: `satellite-installer` keeps the admin password in its answers file
   (`/etc/foreman-installer/scenarios.d/satellite-answers.yaml`, root only).
 - The evaluation expires after 60 days; registered test hosts then stop receiving content.
-- Remove: unregister hosts, then `terraform apply -var satellite_enabled=false`
-  (the Private DNS zone stays; the A record is removed).
+- Remove: unregister hosts, `terraform apply -var satellite_enabled=false`, then delete the
+  `satellite-imgpipe` A record in `dialog.lk` by hand.

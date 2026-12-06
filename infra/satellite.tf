@@ -28,10 +28,10 @@ variable "satellite_data_disk_size" {
   default     = 100
 }
 
-variable "private_dns_domain" {
-  description = "Private DNS zone attached to the VPC."
+variable "satellite_fqdn" {
+  description = "Satellite host name. A record created by hand in the Private DNS zone dialog.lk."
   type        = string
-  default     = "imgpipe.internal"
+  default     = "satellite-imgpipe.dialog.lk"
 }
 
 check "satellite_image_set" {
@@ -39,10 +39,6 @@ check "satellite_image_set" {
     condition     = !var.satellite_enabled || startswith(var.satellite_image_id, "img-")
     error_message = "Set satellite_image_id (a Tencent public RHEL 9 image) when satellite_enabled = true."
   }
-}
-
-locals {
-  satellite_fqdn = "satellite.${var.private_dns_domain}"
 }
 
 module "satellite_sg" {
@@ -104,29 +100,12 @@ module "satellite_cvm" {
   tags = merge(local.common_tags, { Purpose = "satellite-test" })
 }
 
-# Private DNS: forward record for clients. Reverse resolution for the Satellite
-# installer is set in /etc/hosts on the server (see the runbook).
-resource "tencentcloud_private_dns_zone" "main" {
-  domain             = var.private_dns_domain
-  remark             = "Image pipeline private zone"
-  dns_forward_status = "DISABLED"
-  vpc_set {
-    region      = var.region
-    uniq_vpc_id = module.vpc.vpc_id
-  }
-}
-
-resource "tencentcloud_private_dns_record" "satellite" {
-  count        = var.satellite_enabled ? 1 : 0
-  zone_id      = tencentcloud_private_dns_zone.main.id
-  sub_domain   = "satellite"
-  record_type  = "A"
-  record_value = module.satellite_cvm.private_ips["satellite"]
-  ttl          = 300
-}
+# DNS is managed by hand in the existing Private DNS zone dialog.lk (owner decision):
+# A record for var.satellite_fqdn -> satellite_private_ip, and the build VPC attached
+# to the zone. See docs/satellite-test.md step 1.
 
 output "satellite_fqdn" {
-  value = var.satellite_enabled ? local.satellite_fqdn : null
+  value = var.satellite_enabled ? var.satellite_fqdn : null
 }
 
 output "satellite_private_ip" {
