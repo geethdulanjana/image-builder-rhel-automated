@@ -5,7 +5,8 @@
 #   DS           datastream file name in /usr/share/xml/scap/ssg/content
 #   ALLOWED_B64  base64 of the allowed-failures list (rule ids, one per line)
 # Fails (exit 1) if any rule fails that is not in the allowed list.
-# Reports are copied to ~tmpadmin/scan-reports for the builder to fetch over SSH.
+# Reports, the SCAP datastream and the SSG version are copied to ~tmpadmin/scan-reports
+# for the builder to fetch over SSH (stored in COS reports/<golden name>/).
 set -uo pipefail
 OUT=/root/scan
 rm -rf "$OUT"; mkdir -p "$OUT"
@@ -35,6 +36,9 @@ unexp=$(wc -l < "$OUT/unexpected.txt")
 if id tmpadmin >/dev/null 2>&1; then
   install -d -o tmpadmin -g tmpadmin -m 0700 /home/tmpadmin/scan-reports
   cp "$OUT"/summary.txt "$OUT"/results.txt "$OUT"/eval.txt "$OUT"/results.xml "$OUT"/report.html /home/tmpadmin/scan-reports/
+  # The exact SCAP datastream the image was scanned with (for the Satellite policy).
+  cp "$DSF" /home/tmpadmin/scan-reports/
+  rpm -q scap-security-guide > /home/tmpadmin/scan-reports/ssg-version.txt
   chown tmpadmin:tmpadmin /home/tmpadmin/scan-reports/*
 fi
 

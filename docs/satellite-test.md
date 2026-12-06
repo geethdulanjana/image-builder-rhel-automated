@@ -84,8 +84,11 @@ hammer subscription upload --organization "$ORG" --file manifest.zip
 hammer activation-key create --organization "$ORG" --name golden-cvm-test \
   --lifecycle-environment Library --content-view "Default Organization View" --unlimited-hosts
 ```
-SCAP content: copy `/usr/share/xml/scap/ssg/content/ssg-rhel10-ds.xml` from a golden-image
-test CVM (same SSG version as the image), then:
+SCAP content must be the **same SSG version as the golden image** (rule ids). The RHEL 9
+`scap-security-guide` on the Satellite (same 0.1.82) does **not** contain `ssg-rhel10-ds.xml`.
+Golden builds store the exact file in COS: `reports/<golden name>/ssg-rhel10-ds.xml` (+ `ssg-version.txt`).
+Get it onto the Satellite with a pre-signed URL made on the builder
+(`coscli signurl cos://<bucket>/reports/<golden name>/ssg-rhel10-ds.xml`), `curl -o` on the Satellite, then:
 ```bash
 hammer scap-content create --organization "$ORG" --title "SSG RHEL 10 (golden image)" \
   --scap-file ssg-rhel10-ds.xml
