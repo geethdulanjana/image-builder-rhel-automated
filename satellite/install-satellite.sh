@@ -69,8 +69,18 @@ for i in $(seq 1 30); do
   sleep 60
 done
 [ -z "$bad" ] || { echo "repos still failing after 30 min:$bad"; exit 1; }
-dnf -y upgrade
-dnf -y install satellite chrony
+# Single package downloads can still fail (403 while propagating, network); retry.
+retry_dnf() {
+  local n
+  for n in 1 2 3 4 5; do
+    dnf -y "$@" && return 0
+    echo "dnf $* failed (attempt $n/5); retry in 60s"
+    dnf -q clean packages >/dev/null 2>&1; sleep 60
+  done
+  return 1
+}
+retry_dnf upgrade || { echo "dnf upgrade failed 5 times"; exit 1; }
+retry_dnf install satellite chrony || { echo "installing satellite failed 5 times"; exit 1; }
 systemctl enable --now chronyd
 if systemctl is-active -q firewalld; then
   firewall-cmd --permanent --add-port={80,443,8443,9090,1883}/tcp && firewall-cmd --reload
