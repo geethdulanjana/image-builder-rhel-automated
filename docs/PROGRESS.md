@@ -354,6 +354,7 @@ L2 v1.0.0 failures:
 | Satellite apply: `cvm:RunInstances` denied for `SA5.2XLARGE32` | Account CAM deny policy allows only listed instance types | `MA5.LARGE32` (4 vCPU / 32 GB) |
 | Satellite apply: Private DNS `IllegalDomainTld` | Tencent Private DNS does not accept `.internal` | Owner decision: no DNS in Terraform; A record `satellite-imgpipe.dialog.lk` added by hand in the existing Private DNS zone `dialog.lk` |
 | Satellite install: "No satellite-6.x-for-rhel-9 repo", `repos --list` shows 0 repos | Not `manage_repos` (it was 1). "No repositories available through subscriptions": org 20911485 has no active content subscription (Satellite evaluation not active there, or in another org/account) | Check subscriptions in console.redhat.com for this org; activate the evaluation there (or create key + manifest in the org that has it) |
+| `make-tailoring.sh`: "openscap-utils filtered out by exclude filtering" | Satellite's package lock (foreman protector) blocks non-Satellite packages | Script writes the XCCDF tailoring XML itself (no autotailor), checks rule ids against the datastream |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
