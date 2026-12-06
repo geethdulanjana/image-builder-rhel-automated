@@ -433,3 +433,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | Test Satellite (owner decision: evaluation, Private DNS `imgpipe.internal`, registration + compliance only, 8 vCPU / 32 GB): `infra/satellite.tf` (off by default), `satellite/install-satellite.sh`, runbook `docs/satellite-test.md`. |
 | 2026-12-06 | Satellite: DNS removed from Terraform; FQDN `satellite-imgpipe.dialog.lk` (record by hand in existing private zone `dialog.lk`). Instance type `MA5.LARGE32`. |
 | 2026-12-06 | Satellite evaluation now active in org 20911485 (Satellite 6.19 offered). CDN returned 403 path by path while the subscription propagated (Satellite, AppStream OK first; Maintenance, BaseOS later). Install script waits up to 30 min for all repos. |
+| 2026-12-06 | **Test Satellite 6.19 installed and running** (`satellite-imgpipe.dialog.lk`, all services OK). Public UI for testing: `infra/satellite-clb.tf` (public CLB TCP 443 pass-through, admin IP allow-list, off by default); `modules/clb` restored. |

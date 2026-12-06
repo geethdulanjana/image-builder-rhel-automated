@@ -60,8 +60,20 @@ Log: `/root/install-satellite.log`.
 satellite-maintain service status | tail -3
 hammer ping
 ```
-UI: `https://satellite-imgpipe.dialog.lk` (from a host in the VPC, e.g. an SSH tunnel through
-the builder). `hammer` asks for `admin` and the password.
+`hammer` asks for `admin` and the password.
+
+### UI from your laptop (public CLB, testing only)
+
+```bash
+terraform apply -var satellite_enabled=true -var satellite_image_id=img-xxxxxxxx -var satellite_public_ui=true
+terraform output satellite_ui_public_ip
+```
+`satellite_ui_admin_cidrs` (in `terraform.tfvars`) lists the only public IPs allowed (`/32`).
+On the laptop, hosts file (`C:\Windows\System32\drivers\etc\hosts`):
+`<CLB public IP>  satellite-imgpipe.dialog.lk`, then open `https://satellite-imgpipe.dialog.lk`
+(self-signed CA warning is expected). TCP 443 is passed through; TLS ends on Satellite.
+**Turn it off after testing:** `-var satellite_public_ui=false`. This exposes the Satellite
+admin UI to the internet (IP allow-list + admin password); do not do this for real Satellites.
 
 ## 4. Manifest, activation key, SCAP content
 

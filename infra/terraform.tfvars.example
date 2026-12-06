@@ -20,3 +20,6 @@ app_id            = "1452370164"
 # Git repo holding pipeline/ (builder clones it; no zip uploads)
 pipeline_repo_url = "https://github.com/<org>/<repo>.git"
 pipeline_ref      = "main"
+
+# Test Satellite UI through a public CLB (only with satellite_public_ui = true)
+satellite_ui_admin_cidrs = ["203.0.113.10/32"]   # your public IP
