@@ -3,6 +3,7 @@
 # Off by default. Turn on/off without touching the builder:
 #   terraform apply -var test_image_id=img-cxewgwlm      # create (base image)
 #   terraform apply -var test_image_id=img-xxx -var test_cloud_monitor=true   # golden image
+#   ... -var test_user_data_file=satellite.userdata.yaml   # with Satellite registration user data
 #   terraform apply -var test_image_id=""                # destroy
 # Log in from the builder as tmpadmin with the key in SSM (see outputs).
 variable "test_image_id" {
@@ -15,6 +16,12 @@ variable "test_cloud_monitor" {
   description = "Enable Tencent Cloud Monitor at launch. true when testing a golden image (agent baked in, as in Prod); false for base images."
   type        = bool
   default     = true
+}
+
+variable "test_user_data_file" {
+  description = "Optional local cloud-config file passed as user data (e.g. the Satellite snippet). Keep it out of Git: *.userdata.yaml is ignored."
+  type        = string
+  default     = ""
 }
 
 variable "test_instance_type" {
@@ -42,6 +49,7 @@ module "test_cvm" {
       system_disk_type   = var.builder_system_disk_type
       system_disk_size   = var.test_system_disk_size
       key_ids            = [module.ssh_keypair.key_id]
+      user_data          = var.test_user_data_file == "" ? null : base64encode(file(var.test_user_data_file))
       # Test the image as built: no Tencent monitor/security agents added at launch
       # (they create world-writable files that fail CIS).
       disable_monitor_service  = !var.test_cloud_monitor

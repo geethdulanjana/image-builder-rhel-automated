@@ -185,6 +185,14 @@ write_files:
       SATELLITE_TAILORING=tailoring-golden-cvm-l2.xml
       SATREX_PASSWORD_HASH='$6$...output of: openssl passwd -6 ...'
 ```
+Test CVM: copy `infra/satellite.userdata.yaml.example` to `infra/satellite.userdata.yaml`
+(git-ignored), fill it in, and launch with `-var test_user_data_file=satellite.userdata.yaml`.
+
+Scans run as **root**: Satellite connects as `satrex` and sudo (with the stored password)
+switches to root, which `oscap` needs to read all system files and the registration key.
+Use the job template **Golden compliance scan**; Satellite's built-in "Run OpenSCAP scan"
+needs `foreman_scap_client`, which is not installed (Satellite Client repo not synced).
+
 At first boot `satellite-register.service` installs the Satellite CA, registers (image facts
 `golden_*` from `/etc/golden-image-release`), sets the `satrex` password hash (aging 1/365/7),
 installs the Satellite SSH key for `satrex`, writes `/etc/golden-satellite.conf`, deletes the

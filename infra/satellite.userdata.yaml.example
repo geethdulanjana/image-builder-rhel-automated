@@ -1,0 +1,17 @@
+#cloud-config
+# Copy to satellite.userdata.yaml (git-ignored), fill in, then:
+#   terraform apply -var test_image_id=<golden img> -var test_cloud_monitor=true \
+#                   -var test_user_data_file=satellite.userdata.yaml
+# SATREX_PASSWORD_HASH: openssl passwd -6   (same password as the Satellite parameter
+#                       remote_execution_effective_user_password). Keep the single quotes.
+write_files:
+  - path: /etc/sysconfig/satellite
+    permissions: '0600'
+    owner: root:root
+    content: |
+      SATELLITE_FQDN=satellite-imgpipe.dialog.lk
+      SATELLITE_ORG=ImagePipeline
+      SATELLITE_ACTIVATION_KEY=golden-cvm-test
+      SATELLITE_POLICY_ID=1
+      SATELLITE_TAILORING=tailoring-golden-cvm-l2.xml
+      SATREX_PASSWORD_HASH='$6$REPLACE_WITH_HASH'
