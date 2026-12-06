@@ -60,9 +60,9 @@ flowchart LR
 |---|---|---|
 | 1 | Build the base qcow2 with Red Hat Image Builder | **Done, automated** |
 | 2 | Upload to COS, import as a Tencent custom image | **Done, automated** |
-| 3 | Temp CVM: SOC agents, OS team users, extra hardening | **Built, first run pending** ([stage3-design.md](stage3-design.md)); disk layout done, agents/users/hardening placeholders |
-| 4 | OpenSCAP scan gate, cleanup before snapshot | **Built, first run pending** (`stage3/80-scan.sh`, `90-cleanup.sh`) |
-| 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | **Built, first run pending** (`golden.sh`) |
+| 3 | Temp CVM: SOC agents, OS team users, extra hardening | **First run succeeded** (golden image created), verification pending ([stage3-design.md](stage3-design.md)); disk layout done, agents/users/hardening placeholders |
+| 4 | OpenSCAP scan gate, cleanup before snapshot | **First run succeeded** (golden image created), verification pending (`stage3/80-scan.sh`, `90-cleanup.sh`) |
+| 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | **First run succeeded** (golden image created), verification pending (`golden.sh`) |
 | 6 | Share to Non-Prod, test, approve, share to Prod, SCP | Not started |
 
 ## 3. What is built
@@ -416,3 +416,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | Golden run 1: launch, TAT, cloud-init and disk step OK; Cloud Security agent not auto-installed. `15-tencent-agents.sh` now installs CWP with the console command; install key in new SSM secret `cwp-install-key`. |
 | 2026-12-05 | CWP package download: HTTP 400 at first, 200 later from the same temp CVM (internal endpoint 169.254.0.170; HTTPS and public domains time out without NAT). Step retries the download for up to 15 min. Tencent auto-installs YunJing on its public images (builder), not on the imported image. |
 | 2026-12-05 | CWP install tested OK on the image, but **not used**: the install key ties agents to the key owner's account (Central). Owner decision: no CWP in golden images for now; Cloud Monitor stays baked. Concern and options in `stage3-design.md` 4b, open item for InfoSec. |
+| 2026-12-05 | **First golden image created** by `run-golden` (cvm-l2, no errors). Next: verify on a test CVM. `test-cvm.tf` gets `test_cloud_monitor` to test golden images with Cloud Monitor enabled as in Prod. |

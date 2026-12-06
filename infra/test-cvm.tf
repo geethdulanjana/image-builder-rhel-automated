@@ -1,13 +1,20 @@
 # Test CVM launched from an imported base image, to check login, partitions,
 # services and CIS settings. Private IP only, same subnet and SG as the builder.
 # Off by default. Turn on/off without touching the builder:
-#   terraform apply -var test_image_id=img-cxewgwlm      # create
+#   terraform apply -var test_image_id=img-cxewgwlm      # create (base image)
+#   terraform apply -var test_image_id=img-xxx -var test_cloud_monitor=true   # golden image
 #   terraform apply -var test_image_id=""                # destroy
 # Log in from the builder as tmpadmin with the key in SSM (see outputs).
 variable "test_image_id" {
   description = "Imported image to test (img-xxxxxxxx). Empty = no test CVM."
   type        = string
-  default     = "img-c8axomzw"
+  default     = ""
+}
+
+variable "test_cloud_monitor" {
+  description = "Enable Tencent Cloud Monitor at launch. true when testing a golden image (agent baked in, as in Prod); false for base images."
+  type        = bool
+  default     = false
 }
 
 variable "test_instance_type" {
@@ -37,7 +44,7 @@ module "test_cvm" {
       key_ids            = [module.ssh_keypair.key_id]
       # Test the image as built: no Tencent monitor/security agents added at launch
       # (they create world-writable files that fail CIS).
-      disable_monitor_service  = true
+      disable_monitor_service  = !var.test_cloud_monitor
       disable_security_service = true
     }
   }
