@@ -3,7 +3,19 @@
 # Runs on the temp CVM as root via TAT, after the scan gate passed.
 set -uo pipefail
 echo "== temporary build user"
-userdel -r tmpadmin 2>/dev/null && echo "tmpadmin removed" || echo "tmpadmin not present"
+# The builder copies scan reports as tmpadmin over SSH just before this step, so its
+# systemd user session may still be running; userdel refuses then. End it first and
+# fail hard if the user survives (it has the pipeline key and a sudo password).
+if id tmpadmin >/dev/null 2>&1; then
+  loginctl terminate-user tmpadmin 2>/dev/null || true
+  pkill -KILL -u tmpadmin 2>/dev/null || true
+  sleep 3
+  userdel -r -f tmpadmin || echo "userdel returned $?"
+fi
+if id tmpadmin >/dev/null 2>&1 || [ -e /home/tmpadmin ]; then
+  echo "ERROR: tmpadmin still present after cleanup"; exit 1
+fi
+echo "tmpadmin removed"
 rm -f /etc/sudoers.d/90-cloud-init-users
 
 echo "== agent identities"
