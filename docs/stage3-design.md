@@ -60,7 +60,9 @@ sequenceDiagram
 
 ## 4. Cleanup list (90-cleanup.sh)
 
-- Remove `tmpadmin` and its home (`userdel -r`).
+- Remove `tmpadmin` and its home (end its session first, force; fail if it remains).
+- Remove `cloud-user` (created on the temp CVM) and `/root/.ssh/authorized_keys`; fail if any `authorized_keys` remains.
+- Satellite: unregister/clean, remove consumer certs, facts, `/etc/sysconfig/satellite`, `/etc/golden-satellite.conf`, the register marker; lock `satrex`; fail if `satellite-register.service` is not enabled.
 - `cloud-init clean --logs --seed` so each new instance runs first-boot again.
 - Remove `/etc/ssh/ssh_host_*` (regenerated at first boot).
 - Empty `/etc/machine-id` (regenerated at first boot).
