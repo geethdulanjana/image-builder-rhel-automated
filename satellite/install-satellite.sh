@@ -42,6 +42,11 @@ if ! subscription-manager identity >/dev/null 2>&1; then
   subscription-manager register --org="$RH_ORG" --activationkey="$RH_AK"
   unset RH_AK
 fi
+# Cloud images that use the vendor's repos often set manage_repos = 0, which hides all
+# Red Hat CDN repos (repos --list is empty). Turn repo management on.
+subscription-manager config --rhsm.manage_repos=1
+subscription-manager refresh
+echo "repos offered to this org: $(subscription-manager repos --list 2>/dev/null | grep -c 'Repo ID')"
 SATREPO=$(subscription-manager repos --list 2>/dev/null | awk '/Repo ID:.*satellite-6\.[0-9]+-for-rhel-9-x86_64-rpms/{print $3}' | sort -V | tail -1)
 [ -n "$SATREPO" ] || { echo "No satellite-6.x-for-rhel-9 repo in this subscription. Is the Satellite evaluation attached to the org?"; exit 1; }
 VER=${SATREPO#satellite-}; VER=${VER%%-for-*}

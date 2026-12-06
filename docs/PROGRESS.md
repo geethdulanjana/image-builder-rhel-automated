@@ -353,6 +353,7 @@ L2 v1.0.0 failures:
 | Launch key pair cannot log in | Tencent writes the key pair into **root's** `authorized_keys`; `cloud-user`'s stays empty; CIS blocks root SSH | **Owner decision:** keep `cloud-user` (created by cloud-init on each instance, no sudo, **no keys**); no key-pair login. Admin via TAT / OrcaTerm; OS team or later tooling may add keys to `cloud-user` or their own users |
 | Satellite apply: `cvm:RunInstances` denied for `SA5.2XLARGE32` | Account CAM deny policy allows only listed instance types | `MA5.LARGE32` (4 vCPU / 32 GB) |
 | Satellite apply: Private DNS `IllegalDomainTld` | Tencent Private DNS does not accept `.internal` | Owner decision: no DNS in Terraform; A record `satellite-imgpipe.dialog.lk` added by hand in the existing Private DNS zone `dialog.lk` |
+| Satellite install: "No satellite-6.x-for-rhel-9 repo", `repos --list` shows 0 repos | Likely `manage_repos = 0` in `/etc/rhsm/rhsm.conf` on the Tencent RHEL image (vendor repos) | Script sets `rhsm.manage_repos=1` and refreshes (to confirm) |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
