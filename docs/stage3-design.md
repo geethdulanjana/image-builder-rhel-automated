@@ -29,7 +29,7 @@ sequenceDiagram
   Op->>B: TAT run-golden (variant, base_image)
   B->>CVM: RunInstances (base image, az1, no public IP, Cloud Monitor ON, Cloud Security OFF)
   B->>CVM: wait RUNNING + TAT agent online
-  B->>T: TAT: 10-disk, 15-tencent-agents (Cloud Monitor wait), 20-agents, 30-users, 40-hardening (as root)
+  B->>T: TAT: 10-disk, 12-no-default-user, 15-tencent-agents (Cloud Monitor wait), 20-agents, 30-users, 40-hardening (as root)
   B->>T: TAT: 80-scan (OpenSCAP L1, gate on allowed exceptions)
   B->>T: SSH as tmpadmin: copy scan reports
   B->>COS: upload reports/<image-name>/
@@ -50,6 +50,7 @@ sequenceDiagram
 | Scan timing | Scan after all changes, just before cleanup | Cleanup only removes things (temp user, state); it cannot add CIS failures. |
 | Tencent agents | **Cloud Monitor: baked in.** The temp CVM is launched with MonitorService enabled; Tencent installs it; `15-tencent-agents.sh` waits until it runs. It uses each instance's own metadata (no key), so clones report to their own account. **Cloud Security (CWP): not installed** (see section 4b). | Cloud Monitor needed for OS metrics and the `/var/log/audit` alarm (E-05/E-06). Its world-writable files: E-01. |
 | Disk layout | Golden image on a **50 GB** disk. `10-disk.sh` grows the LVM partition and PV, then extends `/` to 12 GiB, `/var` to 14 GiB, `/var/log` to 8 GiB (others unchanged; ~0.8 GiB free in the VG). It also installs `grow-rootvg.service`: instances launched with a **larger** disk grow the PV at boot and the extra space stays free in the VG (`lvextend -r` as needed). | Owner decision: use the full 50 GB for the partitions that need it. |
+| Login users | `12-no-default-user.sh` adds `/etc/cloud/cloud.cfg.d/90-no-default-user.cfg` (`users: []`): cloud-init creates **no** `cloud-user`. Admin access via TAT / OrcaTerm passwordless login only; OS team logs in with own keys (`30-users.sh`, later). The Tencent launch key pair lands in root's `authorized_keys` but cannot be used (CIS blocks root SSH). | Owner decision 2026-12-05. |
 | Failure handling | Temp CVM terminated on any failure; `keep_on_fail=1` keeps it for debugging | No orphaned paid instances. |
 | Base image selection | Parameter `base_image`: `latest` (newest NORMAL private image named `rhel10-cvm-cis-l1-*`) or an `img-` ID | Normal use needs no ID; a specific ID allows rebuilds. |
 | Golden image name | `rhel10.2-cvm-cis-l2-golden-<base version>-<YYYYMMDDhhmm>` (`-l1-` for `cvm`) | Sorts by date, shows the base it came from. |
@@ -58,7 +59,8 @@ sequenceDiagram
 
 ## 4. Cleanup list (90-cleanup.sh)
 
-- Remove `tmpadmin` and its home (`userdel -r`).
+- Remove `tmpadmin` and its home (end its session first, force; fail if it remains).
+- Remove `cloud-user` (created on the temp CVM) and `/root/.ssh/authorized_keys`; fail if any `authorized_keys` remains.
 - `cloud-init clean --logs --seed` so each new instance runs first-boot again.
 - Remove `/etc/ssh/ssh_host_*` (regenerated at first boot).
 - Empty `/etc/machine-id` (regenerated at first boot).

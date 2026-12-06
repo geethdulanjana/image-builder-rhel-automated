@@ -350,7 +350,7 @@ L2 v1.0.0 failures:
 | Golden run 1: step `15-tencent-agents` timed out, Cloud Security (YunJing) missing | Tencent does not auto-install the CWP agent on this image (no attempt in logs); Cloud Monitor is installed | Step runs the CWP console install command with the install key from SSM |
 | Golden `img-j5623eoy` still contains `tmpadmin` (pipeline key + sudo password) | Likely: `userdel` refused because the SSH report copy (as `tmpadmin`) left its systemd session running; cleanup hid the error | Cleanup ends the session, force-deletes, and **fails the run** if `tmpadmin` remains. `img-j5623eoy`: **do not use, delete** |
 | Golden image: `cloud-user` (with the temp CVM's home) and root's `authorized_keys` baked in | Cleanup did not remove per-instance login state | Cleanup deletes `cloud-user` (cloud-init recreates it per instance) and `/root/.ssh/authorized_keys`; fails if any `authorized_keys` remains |
-| Launch key pair cannot log in | Tencent writes the key pair into **root's** `authorized_keys`; `cloud-user`'s stays empty; CIS blocks root SSH | **Decision pending**: copy the key to `cloud-user` at boot, or no key-pair login (TAT / OS team users only) |
+| Launch key pair cannot log in | Tencent writes the key pair into **root's** `authorized_keys`; `cloud-user`'s stays empty; CIS blocks root SSH | **Owner decision: no key-pair login, no `cloud-user`.** Admin via TAT / OrcaTerm only; OS team with own keys. Stage 3 `12-no-default-user.sh` (`users: []`) |
 | GitHub push "hash algorithm" error | Empty GitHub repo advertised SHA-256 | Repo re-initialised as SHA-256 after first commit on GitHub |
 
 ## 7. Open items
@@ -358,7 +358,7 @@ L2 v1.0.0 failures:
 | Item | Needed from | Notes |
 |---|---|---|
 | Disk growth on LVM | Pipeline (Stage 3) | First boot: `growpart /dev/vda 4 && pvresize /dev/vda4`; leave the space in the VG or extend `/var` |
-| Default cloud-init user `cloud-user` sudo | Owner | **Decided:** no sudo for `cloud-user` (from L2 v1.0.1). OS team users must provide admin access with a password. |
+| Default cloud-init user `cloud-user` | Owner | **Decided:** no sudo (base L2 v1.0.1), and **no `cloud-user` at all in golden images** (Stage 3). Admin via TAT / OrcaTerm; OS team users with own keys and sudo password. |
 | SOC agents: list, installers, install and reset steps | InfoSec / SOC | Blocks Stage 3 |
 | Logging: does SOC / Deep Security need rsyslog? | SOC | v1.0.5 follows CIS (journald only). If rsyslog is needed, it returns as an exception. |
 | Exception E-01 (Tencent agents, world-writable files) | InfoSec | Confirm the exception |
@@ -423,3 +423,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | First golden image: **`img-j5623eoy`** (`rhel10.2-cvm-cis-l2-golden-v1.0.4-202612051931`) from base `img-c8axomzw` (L2 v1.0.4), commit `6634d11`. Scan gate: 417 pass / 6 fail / 0 unexpected (E-01, E-02, E-03, E-05 x2, E-06). World-writable rule id confirmed. |
 | 2026-12-05 | Golden `img-j5623eoy` test: partitions, VG free 820 MiB, units, Cloud Monitor agent, new machine-id/host keys, scan 417/6 OK. **Defect: `tmpadmin` not removed** (image must not be used). `cloud-user` SSH login refused (investigating). Cleanup fixed to remove `tmpadmin` reliably or fail. |
 | 2026-12-05 | Golden test: cleanup log confirms hidden `userdel` failure; `tmpadmin` usable with the pipeline key. `cloud-user` baked from the temp CVM; Tencent puts the launch key in root's `authorized_keys` only. Cleanup now removes `cloud-user` and root's keys. Key-pair login design pending. |
+| 2026-12-05 | Owner decision: no `cloud-user` and no key-pair login in golden images; admin only via TAT / OrcaTerm, OS team with own keys. Stage 3 step `12-no-default-user.sh`. |
