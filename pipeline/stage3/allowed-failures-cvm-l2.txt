@@ -7,3 +7,4 @@ xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled      # 
 xccdf_org.ssgproject.content_rule_auditd_data_disk_full_action                # E-05
 xccdf_org.ssgproject.content_rule_auditd_data_retention_admin_space_left_action # E-05
 xccdf_org.ssgproject.content_rule_auditd_data_retention_max_log_file_action   # E-06
+xccdf_org.ssgproject.content_rule_sudo_remove_nopasswd                       # E-07 (satrex for Satellite SSH remote execution; verify id on first scan)

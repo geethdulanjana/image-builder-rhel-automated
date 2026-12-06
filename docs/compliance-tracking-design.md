@@ -58,6 +58,17 @@ and uploaded the result, with no SSH, no remote execution and no extra packages:
 
 This is the chosen scan method (section 3 alternative): a weekly systemd timer on each host.
 
+## 2b. SSH remote execution proven (2026-12-06, owner choice: SSH instead of pull)
+
+| Piece | Setting |
+|---|---|
+| Satellite | REX script mode `ssh` (`satellite-installer --foreman-proxy-plugin-remote-execution-script-mode=ssh`); settings `remote_execution_ssh_user = satrex`, `remote_execution_effective_user = root`, `remote_execution_effective_user_method = sudo`, `remote_execution_connect_by_ip = true`; smart proxy remote working dir `/var/lib/satrex-rex` |
+| Host | user `satrex` (locked, no password, group `sshusers`), `authorized_keys` = Satellite key (`https://<satellite>:9090/ssh/pubkey`), `/etc/sudoers.d/50-satrex`: `satrex ALL=(ALL) NOPASSWD: ALL` (exception E-07), dir `/var/lib/satrex-rex` (0700, satrex) |
+| Network | SSH 22 to hosts **from the Satellite/Capsule IP only** |
+| Result | job "Run Command" ran as root (`uid=0`), exit 0 |
+
+Why not sudo with a password: CIS pwquality (min 14 chars, 4 classes), 365-day expiry and faillock make one shared password per fleet fragile; it failed in testing.
+
 ## 3. Remote execution: an important constraint
 
 Satellite runs scans through **remote execution**. The default (SSH push as root) does not
