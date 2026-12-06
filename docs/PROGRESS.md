@@ -363,6 +363,7 @@ L2 v1.0.0 failures:
 | Logging: does SOC / Deep Security need rsyslog? | SOC | v1.0.5 follows CIS (journald only). If rsyslog is needed, it returns as an exception. |
 | Exception E-01 (Tencent agents, world-writable files) | InfoSec | Confirm the exception |
 | Cloud Security (CWP) agent in images: install key ties agents to the key owner's account, so a baked agent would report Prod/Non-Prod instances to Central | InfoSec | Not installed for now. Decide: CWP multi-account management (bake with Central key) or first-boot install with each account's own key. Details: [stage3-design.md, 4b](stage3-design.md) |
+| Compliance tracking after distribution + Satellite registration (Non-Prod / Prod) | Owner / Satellite admins / network | Design in review: [compliance-tracking-design.md](compliance-tracking-design.md). Inputs needed: Satellite URLs, network path, activation keys, OpenSCAP plugin, pull-mode remote execution |
 | E-05/E-06: audit disk monitoring and log shipping | Platform / SOC | Cloud Monitor alarm on `/var/log/audit` usage; ship audit logs to SIEM (rotation deletes the oldest files locally) |
 | E-04: TAT/OrcaTerm passwordless root access bypasses sshd | InfoSec / Platform | Decide CAM restrictions (who may use TAT sessions), MFA; scope builder role `tat:*` permissions |
 | Deep Security: RPM source, RHEL 10 support, activation method | InfoSec | Blocks Stage 3 |
@@ -425,3 +426,4 @@ L2 v1.0.0 failures:
 | 2026-12-05 | Golden test: cleanup log confirms hidden `userdel` failure; `tmpadmin` usable with the pipeline key. `cloud-user` baked from the temp CVM; Tencent puts the launch key in root's `authorized_keys` only. Cleanup now removes `cloud-user` and root's keys. Key-pair login design pending. |
 | 2026-12-05 | Reverted "no default user". Owner decision: `cloud-user` exists on each instance with no sudo and no keys; launch key pair not used for login. Admin via TAT / OrcaTerm. |
 | 2026-12-05 | **Second golden image verified**: no `tmpadmin`, fresh `cloud-user` (no keys, no sudo), `running` with 0 failed units, partitions 12/14/8/8 GiB, Cloud Monitor agent running, CIS L2 417 pass / 6 fail (E-01, E-02, E-03, E-05 x2, E-06). First image `img-j5623eoy` to be deleted. |
+| 2026-12-05 | Golden L2 image reboot test OK. New requirement: track compliance of every CVM from the golden image (drift vs baseline) and register all servers to Non-Prod/Prod Satellite. Design drafted: `docs/compliance-tracking-design.md`. |
