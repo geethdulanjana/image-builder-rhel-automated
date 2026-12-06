@@ -45,6 +45,19 @@ flowchart LR
 | Build-time | The temp CVM does **not** register. Cleanup also runs `subscription-manager clean` and removes consumer certs as a safety net. | No duplicate consumer identity in clones. |
 | Deregistration | Satellite stale-host cleanup (hosts not checked in for N days), plus optional unregister on shutdown. | Terminated CVMs do not leave ghost hosts. |
 
+## 2a. Proven on the test Satellite (2026-12-06)
+
+Golden-image CVM registered by hand (activation key `golden-cvm-test`), then scanned **itself**
+and uploaded the result, with no SSH, no remote execution and no extra packages:
+- `oscap xccdf eval --tailoring-file <golden tailoring> --profile xccdf_org.imgpipe_profile_golden_cvm_l2 --results-arf arf.xml ssg-rhel10-ds.xml`
+  -> **417 pass, 0 fail**.
+- ARF compressed with bzip2 (python3), `POST https://<satellite>:9090/compliance/arf/<policy id>`
+  with the host's registration certificate (`/etc/pki/consumer/{cert,key}.pem`, CA
+  `/etc/rhsm/ca/katello-server-ca.pem`), headers `Content-Type: text/xml`,
+  `Content-Encoding: x-bzip2` -> **HTTP 200**, report in Satellite.
+
+This is the chosen scan method (section 3 alternative): a weekly systemd timer on each host.
+
 ## 3. Remote execution: an important constraint
 
 Satellite runs scans through **remote execution**. The default (SSH push as root) does not
