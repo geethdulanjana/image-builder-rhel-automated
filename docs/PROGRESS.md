@@ -63,7 +63,7 @@ flowchart LR
 | 3 | Temp CVM: SOC agents, OS team users, extra hardening | **Done, verified** (second golden image) ([stage3-design.md](stage3-design.md)); disk layout done, agents/users/hardening placeholders |
 | 4 | OpenSCAP scan gate, cleanup before snapshot | **Done, verified** (second golden image) (`stage3/80-scan.sh`, `90-cleanup.sh`) |
 | 5 | Stop temp CVM, `CreateImage`, terminate temp CVM | **Done, verified** (second golden image) (`golden.sh`) |
-| 6 | Share to Non-Prod, test, approve, share to Prod, SCP | Not started |
+| 6 | Share to Non-Prod, test, approve, share to Prod, SCP | **Design in review**: [release-pipeline-design.md](release-pipeline-design.md) (trigger on new RHSA, rebuild base + golden, smoke test, e-mail, approval, distribution) |
 
 ## 3. What is built
 
@@ -448,3 +448,4 @@ L2 v1.0.0 failures:
 | 2026-12-06 | Compliance tracking built into the golden image: `stage3/25-satellite-client.sh` (image identity, `satrex`, first-boot `satellite-register.service` from user data, `golden-compliance-scan`), per-build tailoring file, cleanup of subscription state, Satellite job template `satellite/golden-compliance-scan.erb`, runbook section 6 (user data snippet). |
 | 2026-12-06 | `test-cvm.tf`: `test_user_data_file` (local cloud-config, `*.userdata.yaml` git-ignored; example `infra/satellite.userdata.yaml.example`). |
 | 2026-12-06 | **Compliance tracking verified end to end** on golden `rhel10.2-cvm-cis-l2-golden-v1.0.4-202612061626` (commit `a226a0c`): user data -> `satellite-register` registered the host, set `satrex` password, first scan 417 pass / 0 fail uploaded; Satellite SSH job "Golden compliance scan" 417/0 uploaded; `golden_*` host facts in Satellite; weekly recurring job (Sun 03:00, `facts.golden_variant = cvm-l2`). |
+| 2026-12-06 | Release and distribution design drafted (`docs/release-pipeline-design.md`). Note: the base image freezes packages at build time, so security fixes need a base rebuild (Image Builder) or patching from Satellite content. |

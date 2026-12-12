@@ -8,3 +8,4 @@ and imports them into Tencent Cloud as custom images.
 - Pipeline scripts and Ansible playbook: [pipeline/](pipeline/) ([how to run](pipeline/README.md))
 - Golden image (stages 3-5): [docs/stage3-design.md](docs/stage3-design.md)
 - Compliance tracking and Satellite: [docs/compliance-tracking-design.md](docs/compliance-tracking-design.md), test Satellite [docs/satellite-test.md](docs/satellite-test.md)
+- Release and distribution (stage 6): [docs/release-pipeline-design.md](docs/release-pipeline-design.md)
