@@ -54,6 +54,13 @@ rm -f /etc/ssh/ssh_host_*
 truncate -s 0 /etc/machine-id
 rm -f /var/lib/systemd/random-seed /etc/uuid
 
+echo "== rsyslog runtime state (InfoSec GSOC step 7)"
+# Clones must not inherit the journal cursor or queued messages (duplicates / gaps at GSOC).
+systemctl stop rsyslog.service 2>/dev/null || true
+rm -f /var/lib/rsyslog/q_gsoc* /var/lib/rsyslog/imjournal.state
+left=$(ls /var/lib/rsyslog/ 2>/dev/null | grep -E '^q_gsoc|^imjournal\.state$' || true)
+[ -z "$left" ] || { echo "ERROR: rsyslog state left: $left"; exit 1; }
+
 echo "== logs, history, temp files"
 rm -rf /root/scan /root/.bash_history /tmp/* /tmp/.[!.]* /var/tmp/* /var/tmp/.[!.]* 2>/dev/null
 find /var/log -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*-[0-9]*' \) -delete

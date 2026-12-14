@@ -72,8 +72,14 @@ else
 fi
 [[ $BASE_ID == img-* ]] || die "no NORMAL base image found for prefix $BASE_PREFIX"
 BASE_NAME=$(cvm DescribeImages --ImageIds "$(ids "$BASE_ID")" | jq -r '.ImageSet[0].ImageName // empty')
-[[ $BASE_NAME == "$BASE_PREFIX"* ]] || die "$BASE_ID ($BASE_NAME) is not a $VARIANT base image"
+if [[ $BASE_NAME != "$BASE_PREFIX"* ]]; then
+  # Allowed only when the image id is given explicitly (e.g. a Tencent-provided base
+  # built from our hardened image with disk-encryption support). The scan gate decides.
+  [[ $BASE == latest ]] && die "$BASE_ID ($BASE_NAME) is not a $VARIANT base image"
+  log "WARNING: base $BASE_ID ($BASE_NAME) is not a pipeline base image; using it as given"
+fi
 BASE_VER=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' <<<"$BASE_NAME" | head -1 || true)
+[[ -n $BASE_VER ]] || BASE_VER=$BASE_ID
 STAMP=$(date -u +%Y%m%d%H%M)
 GOLD_NAME="$GOLD_PREFIX-${BASE_VER:-v0}-$STAMP"
 RDIR=/opt/image-pipeline/reports/$GOLD_NAME
