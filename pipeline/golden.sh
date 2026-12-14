@@ -13,7 +13,11 @@
 # Environment (exported by the TAT command from Terraform):
 #   REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET
 #   TAGS_JSON  JSON list of {"Key","Value"} (organisation tags)
-#   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [50]; DISK_TYPE [CLOUD_BSSD]
+#   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [80]; DISK_TYPE [CLOUD_BSSD]
+#   SKIP_STEPS ["10-disk 25-satellite-client"]  stage3 steps not run (space-separated names).
+#     10-disk: the 80 GiB base already has its layout (no growpart / LV resize).
+#     25-satellite-client: Satellite not used for now (the tailoring file is skipped too).
+#     Set SKIP_STEPS="" to run every step.
 set -euo pipefail
 export HOME=${HOME:-/root}
 export PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:$PATH
@@ -26,7 +30,8 @@ for v in REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET; do
   [[ -n ${!v:-} ]] || { echo "ERROR: $v is not set" >&2; exit 2; }
 done
 INSTANCE_TYPE=${INSTANCE_TYPE:-SA5.MEDIUM4}
-DISK_GB=${DISK_GB:-50}
+DISK_GB=${DISK_GB:-80}                 # must be >= the base image size (80 GiB)
+SKIP_STEPS=${SKIP_STEPS-10-disk 25-satellite-client}
 DISK_TYPE=${DISK_TYPE:-CLOUD_BSSD}
 TAGS_JSON=${TAGS_JSON:-[]}
 
@@ -163,6 +168,7 @@ IDENT_ENV=$(printf 'export GOLD_NAME=%q BASE_ID=%q BASE_NAME=%q VARIANT=%q CIS=%
 
 for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   name=$(basename "$f" .sh)
+  if [[ " $SKIP_STEPS " == *" $name "* ]]; then log "step $name: skipped (SKIP_STEPS)"; continue; fi
   extra=""
   [[ $name == 25-satellite-client ]] && extra=$IDENT_ENV
   tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
@@ -205,7 +211,7 @@ else
 fi
 # Satellite drift baseline for this build: CIS profile minus the allowed exceptions,
 # made from the exact datastream the image was scanned with.
-if [[ -f $RDIR/ssg-rhel10-ds.xml ]]; then
+if [[ -f $RDIR/ssg-rhel10-ds.xml && " $SKIP_STEPS " != *" 25-satellite-client "* ]]; then
   REPO_RAW="file://$DIR/.." bash "$DIR/../satellite/make-tailoring.sh" "$VARIANT" \
     "$RDIR/ssg-rhel10-ds.xml" "$RDIR/tailoring-golden-$VARIANT.xml" > "$RDIR/tailoring.log" 2>&1 \
     && log "tailoring file: tailoring-golden-$VARIANT.xml" \

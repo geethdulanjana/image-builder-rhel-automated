@@ -44,7 +44,10 @@ rm -f /etc/sysconfig/satellite /etc/golden-satellite.conf /var/lib/satellite-reg
 rm -rf /var/lib/golden-compliance /var/lib/satrex-rex/*
 usermod -p '!' satrex 2>/dev/null || true
 : > /home/satrex/.ssh/authorized_keys 2>/dev/null || true
-systemctl is-enabled satellite-register.service >/dev/null 2>&1 || { echo "ERROR: satellite-register.service not enabled"; exit 1; }
+# Only when the Satellite step ran (golden.sh SKIP_STEPS may skip 25-satellite-client).
+if [ -f /etc/systemd/system/satellite-register.service ]; then
+  systemctl is-enabled satellite-register.service >/dev/null 2>&1 || { echo "ERROR: satellite-register.service not enabled"; exit 1; }
+fi
 
 echo "== agent identities"
 # Deep Security / SOC agents: reset per vendor instructions here (see 20-agents.sh).
