@@ -9,7 +9,7 @@
 variable "test_image_id" {
   description = "Imported image to test (img-xxxxxxxx). Empty = no test CVM."
   type        = string
-  default     = ""
+  default     = "img-mw4k7ckm"
 }
 
 variable "test_cloud_monitor" {
@@ -24,6 +24,18 @@ variable "test_user_data_file" {
   default     = "satellite.userdata.yaml"
 }
 
+variable "test_disk_encrypt" {
+  description = "Encrypt the test CVM system disk (CBS encryption with KMS)."
+  type        = bool
+  default     = true
+}
+
+variable "test_disk_kms_key_id" {
+  description = "Optional custom KMS key id for the test CVM disk. Empty = Tencent-managed default key."
+  type        = string
+  default     = ""
+}
+
 variable "test_instance_type" {
   type    = string
   default = "S5.MEDIUM4"
@@ -32,7 +44,7 @@ variable "test_instance_type" {
 variable "test_system_disk_size" {
   description = "GB. Must be >= the image's disk size (partitions total ~30 GiB)."
   type        = number
-  default     = 50
+  default     = 80
 }
 
 module "test_cvm" {
@@ -40,16 +52,18 @@ module "test_cvm" {
   vpc_id = module.vpc.vpc_id
   instances = var.test_image_id == "" ? {} : {
     "image-test" = {
-      name               = "${local.name_prefix}-image-test"
-      availability_zone  = var.subnets[var.builder_az_key].availability_zone
-      image_id           = var.test_image_id
-      instance_type      = var.test_instance_type
-      subnet_id          = module.vpc.private_subnet_ids[local.builder_subnet_name]
-      security_group_ids = [module.security_groups.security_group_ids["builder"]]
-      system_disk_type   = var.builder_system_disk_type
-      system_disk_size   = var.test_system_disk_size
-      key_ids            = [module.ssh_keypair.key_id]
-      user_data          = var.test_user_data_file == "" ? null : base64encode(file(var.test_user_data_file))
+      name                   = "${local.name_prefix}-image-test"
+      availability_zone      = var.subnets[var.builder_az_key].availability_zone
+      image_id               = var.test_image_id
+      instance_type          = var.test_instance_type
+      subnet_id              = module.vpc.private_subnet_ids[local.builder_subnet_name]
+      security_group_ids     = [module.security_groups.security_group_ids["builder"]]
+      system_disk_type       = var.builder_system_disk_type
+      system_disk_size       = var.test_system_disk_size
+      key_ids                = [module.ssh_keypair.key_id]
+      system_disk_encrypt    = var.test_disk_encrypt
+      system_disk_kms_key_id = var.test_disk_kms_key_id == "" ? null : var.test_disk_kms_key_id
+      user_data              = var.test_user_data_file == "" ? null : base64encode(file(var.test_user_data_file))
       # Test the image as built: no Tencent monitor/security agents added at launch
       # (they create world-writable files that fail CIS).
       disable_monitor_service  = !var.test_cloud_monitor

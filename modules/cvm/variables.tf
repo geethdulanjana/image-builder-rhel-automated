@@ -18,6 +18,9 @@ Each object:
   - allocate_public_ip  : whether to assign a public IP
   - internet_bandwidth  : max outbound Mbps when allocate_public_ip = true
   - key_ids             : list of SSH key pair IDs
+  - system_disk_encrypt : encrypt the system disk (default false; changing it replaces the instance)
+  - system_disk_kms_key_id : optional custom KMS key id (default: Tencent-managed key)
+  - data_disks[].encrypt / kms_key_id : same for data disks
 EOT
   type = map(object({
     name               = string
@@ -28,9 +31,12 @@ EOT
     security_group_ids = list(string)
     system_disk_type   = optional(string, "CLOUD_BSSD")
     system_disk_size   = optional(number, 50)
-    key_ids            = optional(list(string), [])
-    user_data          = optional(string)
-    cam_role_name      = optional(string)
+    # Disk encryption (Tencent CBS + KMS). Changing it on an existing instance REPLACES the instance.
+    system_disk_encrypt    = optional(bool, false)
+    system_disk_kms_key_id = optional(string) # empty = Tencent-managed default key
+    key_ids                = optional(list(string), [])
+    user_data              = optional(string)
+    cam_role_name          = optional(string)
     # true = do not auto-install Tencent Cloud Monitor / host security agents at launch
     disable_monitor_service  = optional(bool, false)
     disable_security_service = optional(bool, false)
@@ -38,6 +44,8 @@ EOT
       disk_type   = string
       disk_size   = number
       snapshot_id = optional(string)
+      encrypt     = optional(bool, false)
+      kms_key_id  = optional(string)
     })))
   }))
   default = {}

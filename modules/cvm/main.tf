@@ -21,6 +21,9 @@ resource "tencentcloud_instance" "this" {
   system_disk_type = each.value.system_disk_type
   system_disk_size = each.value.system_disk_size
 
+  system_disk_encrypt    = each.value.system_disk_encrypt
+  system_disk_kms_key_id = each.value.system_disk_encrypt ? each.value.system_disk_kms_key_id : null
+
   allocate_public_ip         = false
   internet_max_bandwidth_out = 0
 
@@ -31,6 +34,8 @@ resource "tencentcloud_instance" "this" {
       data_disk_type        = data_disks.value.disk_type
       data_disk_size        = data_disks.value.disk_size
       data_disk_snapshot_id = lookup(data_disks.value, "snapshot_id", null)
+      encrypt               = data_disks.value.encrypt
+      kms_key_id            = data_disks.value.encrypt ? data_disks.value.kms_key_id : null
     }
   }
 
