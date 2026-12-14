@@ -13,6 +13,7 @@
 # Environment (exported by the TAT command from Terraform):
 #   REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET SSH_KEY_SECRET SSH_KEY_VERSION
 #   TAGS_JSON  JSON list of {"Key","Value"} (organisation tags)
+#   TMPADMIN_PUBKEY public half of the pipeline key (temporary build user, stage3/05-build-access.sh)
 #   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [50]; DISK_TYPE [CLOUD_BSSD]
 set -euo pipefail
 export HOME=${HOME:-/root}
@@ -166,6 +167,7 @@ for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   name=$(basename "$f" .sh)
   extra=""
   [[ $name == 25-satellite-client ]] && extra=$IDENT_ENV
+  [[ $name == 05-build-access ]] && extra="export TMPADMIN_PUBKEY=$(printf %q "${TMPADMIN_PUBKEY:?TMPADMIN_PUBKEY not set}")"
   tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
 done
 

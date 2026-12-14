@@ -26,7 +26,13 @@ chmod 0644 /etc/golden-image-release
 cat /etc/golden-image-release
 
 echo "== satrex: Satellite remote execution user (sudo with password)"
+getent group sshusers >/dev/null || groupadd -r sshusers
 id satrex >/dev/null 2>&1 || useradd -m -G sshusers -c "Satellite remote execution" satrex
+# sshd must allow satrex (base images differ): warn if sshusers is not in AllowGroups
+allow=$(sshd -T 2>/dev/null | awk 'tolower($1)=="allowgroups"{for(i=2;i<=NF;i++) print $i}')
+if [ -n "$allow" ] && ! grep -qx sshusers <<<"$allow"; then
+  echo "WARNING: sshd AllowGroups ($(echo $allow)) does not include sshusers; Satellite SSH as satrex will be refused"
+fi
 usermod -p '!' satrex                       # locked until first boot sets the hash
 install -d -m 0700 -o satrex -g satrex /home/satrex/.ssh /var/lib/satrex-rex
 restorecon -RF /home/satrex /var/lib/satrex-rex

@@ -51,7 +51,11 @@ pvs; vgs
 echo "== extend logical volumes"
 for spec in /:12 /var:14 /var/log:8; do
   mnt=${spec%%:*}; gib=${spec##*:}
-  src=$(findmnt -no SOURCE "$mnt")
+  src=$(findmnt -no SOURCE "$mnt" 2>/dev/null || true)
+  # base images differ (e.g. third-party base without our LVM layout): skip what is not an LV
+  if [ -z "$src" ] || ! lvs "$src" >/dev/null 2>&1; then
+    echo "$mnt: not a separate LVM volume ($src), skipped"; continue
+  fi
   cur=$(lvs --noheadings --units b --nosuffix -o lv_size "$src" | tr -d ' ')
   want=$((gib * 1024 * 1024 * 1024))
   if [ "$cur" -lt "$want" ]; then
