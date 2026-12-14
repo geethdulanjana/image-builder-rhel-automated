@@ -6,14 +6,13 @@
 #
 # Flow: RunInstances (temp CVM from the base image; Tencent Cloud Monitor installed by
 # Tencent at launch and baked in; Cloud Security/CWP not installed, pending decision) -> wait for TAT agent and
-# cloud-init -> stage3/NN-*.sh via TAT as root -> 80-scan.sh gate -> copy reports
-# (SSH as tmpadmin) to COS -> 90-cleanup.sh -> StopInstances -> CreateImage ->
+# cloud-init -> stage3/NN-*.sh via TAT as root -> 80-scan.sh gate -> temp CVM uploads reports
+# to COS (pre-signed PUT URLs) -> 90-cleanup.sh -> StopInstances -> CreateImage ->
 # wait NORMAL -> TerminateInstances (always, unless keep_on_fail=1 after a failure).
 #
 # Environment (exported by the TAT command from Terraform):
-#   REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET SSH_KEY_SECRET SSH_KEY_VERSION
+#   REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET
 #   TAGS_JSON  JSON list of {"Key","Value"} (organisation tags)
-#   TMPADMIN_PUBKEY public half of the pipeline key (temporary build user, stage3/05-build-access.sh)
 #   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [50]; DISK_TYPE [CLOUD_BSSD]
 set -euo pipefail
 export HOME=${HOME:-/root}
@@ -23,7 +22,7 @@ DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 VARIANT=${1:?usage: $0 <cvm-l2|cvm> [latest|img-xxxxxxxx] [keep_on_fail 0|1]}
 BASE=${2:-latest}
 KEEP=${3:-0}
-for v in REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET SSH_KEY_SECRET SSH_KEY_VERSION; do
+for v in REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET; do
   [[ -n ${!v:-} ]] || { echo "ERROR: $v is not set" >&2; exit 2; }
 done
 INSTANCE_TYPE=${INSTANCE_TYPE:-SA5.MEDIUM4}
@@ -49,9 +48,8 @@ cvm() { tccli cvm "$1" --use-cvm-role --region "$REGION" "${@:2}"; }
 tat() { tccli tat "$1" --use-cvm-role --region "$REGION" "${@:2}"; }
 ids() { jq -cn --arg i "$1" '[$i]'; }
 
-INSTANCE_ID=""; KEYFILE=""; OK=0
+INSTANCE_ID=""; OK=0
 cleanup() {
-  [[ -n $KEYFILE ]] && rm -f "$KEYFILE"
   [[ -n $INSTANCE_ID ]] || return 0
   if [[ $OK != 1 && $KEEP == 1 ]]; then
     log "keep_on_fail=1: temp CVM $INSTANCE_ID kept for debugging. Terminate it when done."
@@ -167,25 +165,44 @@ for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   name=$(basename "$f" .sh)
   extra=""
   [[ $name == 25-satellite-client ]] && extra=$IDENT_ENV
-  [[ $name == 05-build-access ]] && extra="export TMPADMIN_PUBKEY=$(printf %q "${TMPADMIN_PUBKEY:?TMPADMIN_PUBKEY not set}")"
   tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
 done
 
 SCAN_OK=1
 tat_run 80-scan "$DIR/stage3/80-scan.sh" 3600 || SCAN_OK=0
 
-# --- reports: fetch over SSH as tmpadmin, store in COS --------------------------
-KEYFILE=$(mktemp /dev/shm/golden-key.XXXXXX); chmod 600 "$KEYFILE"
-tccli ssm GetSecretValue --use-cvm-role --region "$REGION" --SecretName "$SSH_KEY_SECRET" \
-  --VersionId "$SSH_KEY_VERSION" | jq -r .SecretString > "$KEYFILE"
-SSHOPT=(-i "$KEYFILE" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15 -o LogLevel=ERROR)
-if scp "${SSHOPT[@]}" "tmpadmin@$IP:scan-reports/*" "$RDIR/"; then
-  log "scan reports copied to $RDIR"
+# --- reports: temp CVM uploads them to COS with pre-signed PUT URLs ------------
+# TAT output is capped at 24 KB, so the reports cannot come back that way. The
+# builder signs one PUT URL per file (valid 1 h, that object only) and the temp CVM
+# uploads with curl; it gets no credentials and no build user or SSH access is needed.
+# The URLs are part of the TAT command content (kept in the TAT invocation history
+# until they expire). The builder then downloads the files for the tailoring step.
+REPORTS=(summary.txt results.txt eval.txt results.xml report.html "$DS" ssg-version.txt)
+UP=$RDIR/.upload.sh
+{
+  printf 'set -uo pipefail\ncd /root/scan || { echo "no /root/scan"; exit 1; }\nfail=0\n'
+  printf 'while read -r f url; do\n'
+  printf '  [ -f "$f" ] || { echo "missing $f"; fail=1; continue; }\n'
+  printf '  if curl -fsS --retry 3 -m 600 -T "$f" -o /dev/null "$url"; then echo "uploaded $f"; else echo "upload failed: $f"; fail=1; fi\n'
+  printf 'done <<'"'"'EOF'"'"'\n'
+  for f in "${REPORTS[@]}"; do
+    printf '%s %s\n' "$f" "$("$DIR/import-to-tencent.sh" presign-put "reports/$GOLD_NAME/$f" 3600)"
+  done
+  printf 'EOF\nexit $fail\n'
+} > "$UP"
+chmod 600 "$UP"
+UPLOAD_OK=1
+tat_run 81-upload-reports "$UP" 1800 || UPLOAD_OK=0
+rm -f "$UP"
+for f in "${REPORTS[@]}"; do
+  "$DIR/import-to-tencent.sh" get "reports/$GOLD_NAME/$f" "$RDIR/$f" 2>/dev/null || UPLOAD_OK=0
+done
+if [[ $UPLOAD_OK == 1 ]]; then
+  log "scan reports uploaded to COS and copied to $RDIR"
 else
-  log "WARNING: could not copy scan reports over SSH"
-  [[ $SCAN_OK == 1 ]] && die "scan passed but reports could not be copied; not creating an image without evidence"
+  log "WARNING: not all scan reports reached COS"
+  [[ $SCAN_OK == 1 ]] && die "scan passed but reports are missing; not creating an image without evidence"
 fi
-rm -f "$KEYFILE"; KEYFILE=""
 # Satellite drift baseline for this build: CIS profile minus the allowed exceptions,
 # made from the exact datastream the image was scanned with.
 if [[ -f $RDIR/ssg-rhel10-ds.xml ]]; then

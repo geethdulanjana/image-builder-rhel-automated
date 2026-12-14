@@ -8,6 +8,8 @@
 #   ./import-to-tencent.sh check-os
 #   ./import-to-tencent.sh upload <file.qcow2>
 #   ./import-to-tencent.sh put    <file> <cos-key>   # any file, e.g. scan reports
+#   ./import-to-tencent.sh get    <cos-key> <file>   # download one object
+#   ./import-to-tencent.sh presign-put <cos-key> [seconds]  # pre-signed PUT URL (stdout)
 #   ./import-to-tencent.sh import <file.qcow2>      # ImportImage (needs upload first)
 #   ./import-to-tencent.sh wait   <image-name>
 #   ./import-to-tencent.sh run    <file.qcow2>      # check-os + upload + import + wait
@@ -168,6 +170,43 @@ cmd_put() {
   log "uploaded cos://$COS_BUCKET/$key"
 }
 
+# get <cos-key> <local-file>: download one object
+cmd_get() {
+  local key=${1:?usage: get <cos-key> <file>} f=${2:?usage: get <cos-key> <file>}
+  : "${COS_BUCKET:?set COS_BUCKET}"
+  need coscli
+  write_cos_cfg
+  install -d -m 0750 /var/log/image-pipeline/coscli
+  (cd /var/log/image-pipeline/coscli && coscli cp "cos://$COS_BUCKET/$key" "$f" -c "$COS_CFG" >/dev/null) \
+    || die "COS download failed: $key"
+}
+
+# presign-put <cos-key> [seconds]: print a pre-signed PUT URL for one object
+# (COS signature v5, signed with the builder's temporary role keys). Lets a host
+# without credentials upload exactly that object, once the URL is handed to it,
+# until it expires. Keys are limited to [A-Za-z0-9._/-] so the signed path needs no
+# encoding.
+cmd_presign_put() {
+  local key=${1:?usage: presign-put <cos-key> [seconds]} ttl=${2:-3600}
+  : "${COS_BUCKET:?set COS_BUCKET}"
+  need openssl
+  [[ $key =~ ^[A-Za-z0-9._/-]+$ && $key != /* ]] || die "unsupported COS key: $key"
+  [[ $ttl =~ ^[0-9]+$ ]] || die "seconds must be a number"
+  load_creds
+  local now kt signkey hsha sig
+  now=$(date +%s); kt="$((now - 60));$((now + ttl))"
+  signkey=$(printf '%s' "$kt" | openssl dgst -sha1 -hmac "$TENCENTCLOUD_SECRET_KEY" | awk '{print $NF}')
+  # HttpString: method, path, no signed params, no signed headers
+  hsha=$(printf 'put\n/%s\n\n\n' "$key" | openssl dgst -sha1 | awk '{print $NF}')
+  sig=$(printf 'sha1\n%s\n%s\n' "$kt" "$hsha" | openssl dgst -sha1 -hmac "$signkey" | awk '{print $NF}')
+  local q
+  q=$(jq -rn --arg ak "$TENCENTCLOUD_SECRET_ID" --arg kt "$kt" --arg s "$sig" --arg t "${TENCENTCLOUD_TOKEN:-}" \
+    '"q-sign-algorithm=sha1&q-ak=\($ak|@uri)&q-sign-time=\($kt|@uri)&q-key-time=\($kt|@uri)"
+     + "&q-header-list=&q-url-param-list=&q-signature=\($s)"
+     + (if $t != "" then "&x-cos-security-token=\($t|@uri)" else "" end)')
+  echo "https://${COS_BUCKET}.cos.${REGION}.myqcloud.com/${key}?${q}"
+}
+
 cmd_import() {
   local f=${1:?usage: import <file.qcow2>}
   : "${COS_BUCKET:?set COS_BUCKET}"
@@ -223,6 +262,8 @@ case ${1:-} in
   check-os) cmd_check_os ;;
   upload)   shift; cmd_upload "$@" ;;
   put)      shift; cmd_put "$@" ;;
+  get)      shift; cmd_get "$@" ;;
+  presign-put) shift; cmd_presign_put "$@" ;;
   import)   shift; cmd_import "$@" ;;
   wait)     shift; cmd_wait "$@" ;;
   run)      shift; cmd_run "$@" ;;

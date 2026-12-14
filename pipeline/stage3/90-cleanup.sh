@@ -3,9 +3,10 @@
 # Runs on the temp CVM as root via TAT, after the scan gate passed.
 set -uo pipefail
 echo "== temporary build user"
-# The builder copies scan reports as tmpadmin over SSH just before this step, so its
-# systemd user session may still be running; userdel refuses then. End it first and
-# fail hard if the user survives (it has the pipeline key and a sudo password).
+# The golden pipeline no longer uses tmpadmin (all steps run as root via TAT), but our
+# own base image bakes it in (Stage 1). Remove it if present; end any session first,
+# since userdel refuses while one runs. Fail hard if the user survives (it has the
+# pipeline key and a sudo password).
 if id tmpadmin >/dev/null 2>&1; then
   loginctl terminate-user tmpadmin 2>/dev/null || true
   pkill -KILL -u tmpadmin 2>/dev/null || true

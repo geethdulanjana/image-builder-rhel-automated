@@ -24,7 +24,7 @@ Status: **built, not yet run** (2026-12). Owner of the configuration: InfoSec.
 | Unique machine-id | cleanup empties `/etc/machine-id` (regenerated at first boot) |
 | Unique hostname | cloud-init sets it per instance from Tencent metadata (e.g. `VM-78-5-redhat`) |
 | Clock | chronyd with `time1/time2.tencentyun.com` (base image) |
-| Tencent base image | A **separate** Red Hat Image Builder build (not our base): no `tmpadmin`, `cis-instance`, our `auditd.conf` or `cloud.cfg`. `run-golden` with `base_image=<img-id>` (any name). `05-build-access.sh` creates the temporary build user and `sshusers` and prints the image facts; `10-disk.sh` skips non-LVM mounts; `25-satellite-client.sh` warns if sshd `AllowGroups` excludes `sshusers`; the scan gate decides |
+| Tencent base image | A **separate** Red Hat Image Builder build (not our base): no `tmpadmin`, `cis-instance`, our `auditd.conf` or `cloud.cfg`. `run-golden` with `base_image=<img-id>` (any name). `05-base-check.sh` prints the image facts and checks the scanner is present (no build user: steps run as root via TAT, reports go to COS with pre-signed URLs); `10-disk.sh` skips non-LVM mounts; `25-satellite-client.sh` warns if sshd `AllowGroups` excludes `sshusers`; the scan gate decides |
 
 ## 3. Open points (answers needed before the first run)
 

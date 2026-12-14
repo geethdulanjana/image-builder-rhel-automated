@@ -29,11 +29,11 @@ sequenceDiagram
   Op->>B: TAT run-golden (variant, base_image)
   B->>CVM: RunInstances (base image, az1, no public IP, Cloud Monitor ON, Cloud Security OFF)
   B->>CVM: wait RUNNING + TAT agent online
-  B->>T: TAT: 05-build-access (tmpadmin + key, sshusers), 10-disk, 15-tencent-agents (Cloud Monitor wait), 20-agents, 25-satellite-client, 30-users, 35-gsoc-rsyslog, 40-hardening, 45-cis-fixups (as root)
+  B->>T: TAT: 05-base-check (base facts, scanner present), 10-disk, 15-tencent-agents (Cloud Monitor wait), 20-agents, 25-satellite-client, 30-users, 35-gsoc-rsyslog, 40-hardening, 45-cis-fixups (as root)
   B->>T: TAT: 80-scan (OpenSCAP L1, gate on allowed exceptions)
-  B->>T: SSH as tmpadmin: copy scan reports
+  B->>T: TAT: 81-upload-reports (curl PUT to COS with pre-signed URLs)
   B->>COS: upload reports/<image-name>/
-  B->>T: TAT: 90-cleanup (remove tmpadmin, cloud-init clean, host keys, machine-id, logs)
+  B->>T: TAT: 90-cleanup (remove tmpadmin if the base has it, cloud-init clean, host keys, machine-id, logs)
   B->>CVM: StopInstances, CreateImage, wait NORMAL
   B->>CVM: TerminateInstances (also on failure)
   B-->>Op: golden image ID
@@ -45,7 +45,7 @@ sequenceDiagram
 |---|---|---|
 | How steps run on the temp CVM | **TAT `RunCommand` as root** (TAT agent is active since v1.0.7) | No password needed (`tmpadmin` sudo needs a password we only hold as a hash). Keeps working after cleanup removes `tmpadmin` and SSH host keys. Same tool as the pipeline. |
 | Step scripts | `pipeline/stage3/NN-name.sh`, run in order, each idempotent, sent base64 via TAT | Small, readable, testable one by one. |
-| Scan reports | Copied with `scp` as `tmpadmin` **before** cleanup, stored in COS `reports/<image-name>/` | TAT output is capped at 24 KB; the temp CVM has no COS credentials. |
+| Scan reports | The temp CVM uploads them **before** cleanup with `curl` to pre-signed COS PUT URLs (one per file, valid 1 h, signed by the builder), stored in COS `reports/<image-name>/`; the builder downloads them for the tailoring step | TAT output is capped at 24 KB. No build user, SSH access or credentials on the temp CVM. The URLs sit in the TAT invocation history until they expire. |
 | Scan gate | Fail if any rule of the variant's profile fails that is not in `pipeline/stage3/allowed-failures-<variant>.txt`. `cvm-l2`: E-02, E-03, E-05 (2 rules), E-06. `cvm`: E-02, E-03. | Exceptions are explicit and reviewed in Git. |
 | Scan timing | Scan after all changes, just before cleanup | Cleanup only removes things (temp user, state); it cannot add CIS failures. |
 | Tencent agents | **Cloud Monitor: baked in.** The temp CVM is launched with MonitorService enabled; Tencent installs it; `15-tencent-agents.sh` waits until it runs. It uses each instance's own metadata (no key), so clones report to their own account. **Cloud Security (CWP): not installed** (see section 4b). | Cloud Monitor needed for OS metrics and the `/var/log/audit` alarm (E-05/E-06). Its world-writable files: E-01. |
@@ -61,7 +61,7 @@ sequenceDiagram
 
 ## 4. Cleanup list (90-cleanup.sh)
 
-- Remove `tmpadmin` and its home (end its session first, force; fail if it remains).
+- Remove `tmpadmin` and its home if the base image has it (our Stage 1 base does; end its session first, force; fail if it remains).
 - Remove `cloud-user` (created on the temp CVM) and `/root/.ssh/authorized_keys`; fail if any `authorized_keys` remains.
 - Satellite: unregister/clean, remove consumer certs, facts, `/etc/sysconfig/satellite`, `/etc/golden-satellite.conf`, the register marker; lock `satrex`; fail if `satellite-register.service` is not enabled.
 - `cloud-init clean --logs --seed` so each new instance runs first-boot again.

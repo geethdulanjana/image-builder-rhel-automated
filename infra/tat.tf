@@ -65,9 +65,6 @@ resource "tencentcloud_tat_command" "run_golden" {
     export SUBNET_ID='${module.vpc.private_subnet_ids[local.builder_subnet_name]}'
     export SG_ID='${module.security_groups.security_group_ids["builder"]}'
     export KEY_ID='${module.ssh_keypair.key_id}'
-    export SSH_KEY_SECRET='${module.ssh_keypair.ssm_secret_name}'
-    export SSH_KEY_VERSION='${module.ssh_keypair.ssm_secret_version_id}'
-    export TMPADMIN_PUBKEY='${module.ssh_keypair.public_key_openssh}'
     export COS_BUCKET='${module.cos_images.bucket_name}'
     export TAGS_JSON='${jsonencode([for k, v in local.common_tags : { Key = k, Value = v }])}'
     exec bash "$D/pipeline/golden.sh" "{{variant}}" "{{base_image}}" "{{keep_on_fail}}"
