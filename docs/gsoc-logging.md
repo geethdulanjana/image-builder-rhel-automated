@@ -36,8 +36,10 @@ Status: **built, not yet run** (2026-12). Owner of the configuration: InfoSec.
    no package repository, so `dnf install rsyslog` cannot run there. Check
    `rpm -q rsyslog` on the Tencent image. If missing: rebuild our base with rsyslog, or
    install the RPMs from the builder during Stage 3.
-3. **CIS impact**: with rsyslog active, at least *Ensure journald and rsyslog are not
-   active together* fails again; rsyslog-specific CIS rules may fail because the build-time
+3. **CIS impact (confirmed)**: the rule *Ensure journald and rsyslog are not active together*
+   passes only when exactly one logging service is active; journald is always active, so it
+   cannot pass with rsyslog (no SSG remediation). Raw-CIS alternative: forward with
+   systemd-journal-upload to a journal-remote receiver at GSOC and drop rsyslog. Earlier note: rsyslog-specific CIS rules may fail because the build-time
    remediation did not configure rsyslog. Expected: new exception E-08, E-02 reworded
    (GSOC uses rsyslog, not `systemd-journal-upload`). The scan gate will list them.
 4. **Network**: can Prod / Non-Prod VPCs reach 172.29.31.11:514 (TCP)? The build VPC does

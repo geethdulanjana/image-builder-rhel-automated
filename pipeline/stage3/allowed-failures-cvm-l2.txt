@@ -1,9 +1,13 @@
-# CIS L2 rules allowed to fail in the golden image scan gate (written exceptions in
-# docs/PROGRESS.md). One XCCDF rule id per line; text after # is a comment.
-# Any other failing rule stops the pipeline.
-xccdf_org.ssgproject.content_rule_file_permissions_unauthorized_world_writable # E-01 (Tencent Cloud Monitor files; id confirmed 2026-12-05)
-xccdf_org.ssgproject.content_rule_grub2_password                              # E-03
-xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled      # E-02
-xccdf_org.ssgproject.content_rule_auditd_data_disk_full_action                # E-05
-xccdf_org.ssgproject.content_rule_auditd_data_retention_admin_space_left_action # E-05
-xccdf_org.ssgproject.content_rule_auditd_data_retention_max_log_file_action   # E-06
+# CIS L2 rules allowed to fail in the golden image scan gate. One XCCDF rule id per line;
+# text after # is a comment. Any other failing rule stops the pipeline.
+#
+# Owner decision 2026-12: raw CIS, no exceptions where the rule can be met. Removed:
+# E-01 world-writable (fixed by 45-cis-fixups.sh / cis-golden-boot), E-03 GRUB password
+# (set in the Tencent encryption-capable base), E-05/E-06 auditd (CIS values restored).
+#
+# Remaining: InfoSec requires rsyslog forwarding to GSOC (docs/gsoc-logging.md). With
+# journald always active, these two cannot pass. Pending InfoSec decision: keep rsyslog
+# (these stay) or forward with systemd-journal-upload to a journal-remote receiver
+# (then remove them and rsyslog).
+xccdf_org.ssgproject.content_rule_ensure_journald_and_rsyslog_not_active_together   # E-08 (pending InfoSec)
+xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled            # E-02 (pending InfoSec)
