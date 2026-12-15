@@ -5,9 +5,10 @@
 # E-01 world-writable (fixed by 45-cis-fixups.sh / cis-golden-boot), E-03 GRUB password
 # (set in the Tencent encryption-capable base), E-05/E-06 auditd (CIS values restored).
 #
-# Remaining: InfoSec requires rsyslog forwarding to GSOC (docs/gsoc-logging.md). With
-# journald always active, these two cannot pass. Pending InfoSec decision: keep rsyslog
-# (these stay) or forward with systemd-journal-upload to a journal-remote receiver
-# (then remove them and rsyslog).
-xccdf_org.ssgproject.content_rule_ensure_journald_and_rsyslog_not_active_together   # E-08 (pending InfoSec)
-xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled            # E-02 (pending InfoSec)
+# Remaining: scanner limitations, owner decision 2026-12 (keep rsyslog, InfoSec GSOC
+# requirement, docs/gsoc-logging.md). journald is part of systemd and cannot be disabled,
+# so 'exactly one logging service active' cannot pass with rsyslog; journal-upload belongs
+# to the journald subsection, which does not apply when rsyslog is the logging system.
+# Details: docs/PROGRESS.md exception register (E-08, E-02).
+xccdf_org.ssgproject.content_rule_ensure_journald_and_rsyslog_not_active_together   # E-08 scanner limitation
+xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled            # E-02 scanner limitation

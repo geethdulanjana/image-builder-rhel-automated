@@ -50,10 +50,12 @@ flowchart LR
 | Drift detection | **Proven** | Changing root-login setting on a test server showed as failed rules in Satellite |
 | Image identity | **Proven** | Satellite shows which golden image, base image, CIS profile and pipeline commit each server came from |
 
-Written CIS exceptions (need InfoSec sign-off): Tencent agent files (E-01), log server not
-yet available (E-02), GRUB password (E-03), TAT root access path (E-04), auditd disk-full
-behaviour and log rotation (E-05, E-06). Each has a reason and compensating controls in
-the exception register.
+CIS status (golden images from the Tencent encryption-capable base): raw CIS L2, no
+exceptions. Two rules cannot pass because InfoSec requires rsyslog forwarding to GSOC, and
+are recorded as scanner limitations: journald and rsyslog active together (journald is part
+of systemd and cannot be turned off) and systemd-journal-upload (applies only when journald
+is the logging system) (E-08, E-02). Separate access note: TAT root access path (E-04).
+Each has a reason and compensating controls in the exception register.
 
 ## 3. How we restrict usage to the hardened image
 

@@ -36,12 +36,11 @@ Status: **built, not yet run** (2026-12). Owner of the configuration: InfoSec.
    no package repository, so `dnf install rsyslog` cannot run there. Check
    `rpm -q rsyslog` on the Tencent image. If missing: rebuild our base with rsyslog, or
    install the RPMs from the builder during Stage 3.
-3. **CIS impact (confirmed)**: the rule *Ensure journald and rsyslog are not active together*
-   passes only when exactly one logging service is active; journald is always active, so it
-   cannot pass with rsyslog (no SSG remediation). Raw-CIS alternative: forward with
-   systemd-journal-upload to a journal-remote receiver at GSOC and drop rsyslog. Earlier note: rsyslog-specific CIS rules may fail because the build-time
-   remediation did not configure rsyslog. Expected: new exception E-08, E-02 reworded
-   (GSOC uses rsyslog, not `systemd-journal-upload`). The scan gate will list them.
+3. **CIS impact (decided 2026-12: keep rsyslog)**: two rules cannot pass with rsyslog and are
+   recorded as scanner limitations, E-08 and E-02 in the exception register (docs/PROGRESS.md):
+   *journald and rsyslog not active together* (journald is part of systemd and cannot be
+   disabled) and *enable systemd-journal-upload* (journald subsection; GSOC takes syslog on TCP
+   514, not journal-remote). The scan gate allows only these two; all other rules pass raw.
 4. **Network**: can Prod / Non-Prod VPCs reach 172.29.31.11:514 (TCP)? The build VPC does
    not need to; messages queued during the build are removed in cleanup.
 5. **Disk encryption**: must the golden pipeline's temp CVM use an encrypted system disk?
