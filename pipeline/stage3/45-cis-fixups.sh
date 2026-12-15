@@ -32,6 +32,21 @@ echo "== password inactivity (accounts_set_post_pw_existing)"
 useradd -D -f "$INACTIVE_DAYS"
 awk -F: '$2 ~ /^\$/ {print $1}' /etc/shadow | while read -r u; do chage --inactive "$INACTIVE_DAYS" "$u"; echo "  $u: inactive $INACTIVE_DAYS"; done
 
+echo "== NOPASSWD sudo rules: approved accounts only (exception E-09)"
+# The scan gate allows sudo_remove_nopasswd (E-09: cloud-user and the OS team users have
+# passwordless sudo as full admins for now). This check keeps the exception narrow: the
+# build fails if any other account, group (%...) or Defaults line skips the sudo password.
+NOPASSWD_ALLOWED="cloud-user vajira mihiduru"
+bad=0
+while IFS= read -r hit; do
+  [ -n "$hit" ] || continue
+  text=${hit#*:}; text=${text#*:}        # grep -rn output: file:line:text
+  who=$(awk '{print $1}' <<<"$text")
+  if [[ " $NOPASSWD_ALLOWED " == *" $who "* ]]; then echo "  allowed (E-09): $hit"
+  else echo "  NOT ALLOWED: $hit"; bad=1; fi
+done <<<"$(grep -rnE '^[[:space:]]*[^#[:space:]].*(NOPASSWD|!authenticate)' /etc/sudoers /etc/sudoers.d/ 2>/dev/null || true)"
+[ "$bad" -eq 0 ] || { echo "ERROR: passwordless sudo for an account outside E-09 ($NOPASSWD_ALLOWED)"; exit 1; }
+
 echo "== installer leftovers in /tmp, /var/tmp (Tencent image build)"
 rm -rf /tmp/Software-Install-Scripts /tmp/ydeye_install.log
 for d in /tmp /var/tmp; do find "$d" -xdev \( -nouser -o -nogroup \) -print -exec rm -rf {} + 2>/dev/null || true; done

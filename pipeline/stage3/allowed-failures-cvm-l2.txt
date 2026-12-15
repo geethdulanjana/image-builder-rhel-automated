@@ -12,3 +12,7 @@
 # Details: docs/PROGRESS.md exception register (E-08, E-02).
 xccdf_org.ssgproject.content_rule_ensure_journald_and_rsyslog_not_active_together   # E-08 scanner limitation
 xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled            # E-02 scanner limitation
+# E-09 owner decision 2026-12: cloud-user (cloud-init default) and the OS team users have
+# passwordless sudo as full admins for now. 45-cis-fixups.sh fails the build if any other
+# account, group or Defaults line has NOPASSWD / !authenticate.
+xccdf_org.ssgproject.content_rule_sudo_remove_nopasswd                              # E-09 approved exception

@@ -54,7 +54,7 @@ CIS status (golden images from the Tencent encryption-capable base): raw CIS L2,
 exceptions. Two rules cannot pass because InfoSec requires rsyslog forwarding to GSOC, and
 are recorded as scanner limitations: journald and rsyslog active together (journald is part
 of systemd and cannot be turned off) and systemd-journal-upload (applies only when journald
-is the logging system) (E-08, E-02). Separate access note: TAT root access path (E-04).
+is the logging system) (E-08, E-02). One approved exception: passwordless sudo for`ncloud-user and the OS team admins (E-09). Separate access note: TAT root access path (E-04).
 Each has a reason and compensating controls in the exception register.
 
 ## 3. How we restrict usage to the hardened image
