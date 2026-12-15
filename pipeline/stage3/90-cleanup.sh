@@ -32,9 +32,14 @@ id cloud-user >/dev/null 2>&1 && { echo "ERROR: cloud-user still present"; exit 
 echo "cloud-user removed (recreated by cloud-init at first boot)"
 # Tencent writes the launch key pair into root's authorized_keys; drop the temp CVM key.
 rm -f /root/.ssh/authorized_keys
+# The OS team admins (30-users.sh, /etc/golden-admin-users) keep their baked-in keys.
 leftover=$(find /home /root -name authorized_keys -size +0 2>/dev/null)
+for u in $(cat /etc/golden-admin-users 2>/dev/null); do
+  h=$(getent passwd "$u" | cut -d: -f6)
+  [ -n "$h" ] && leftover=$(grep -vxF "$h/.ssh/authorized_keys" <<<"$leftover" || true)
+done
 [ -z "$leftover" ] || { echo "ERROR: authorized_keys left: $leftover"; exit 1; }
-echo "no authorized_keys left in /home or /root"
+echo "no authorized_keys left in /home or /root except the OS team admins: $(cat /etc/golden-admin-users 2>/dev/null | tr '\n' ' ')"
 
 echo "== Satellite / subscription state (instances register at first boot)"
 subscription-manager unregister >/dev/null 2>&1 || true

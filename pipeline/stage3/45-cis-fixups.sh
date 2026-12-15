@@ -36,7 +36,8 @@ echo "== NOPASSWD sudo rules: approved accounts only (exception E-09)"
 # The scan gate allows sudo_remove_nopasswd (E-09: cloud-user and the OS team users have
 # passwordless sudo as full admins for now). This check keeps the exception narrow: the
 # build fails if any other account, group (%...) or Defaults line skips the sudo password.
-NOPASSWD_ALLOWED="cloud-user vajira mihiduru"
+# OS team admins come from /etc/golden-admin-users (written by 30-users.sh).
+NOPASSWD_ALLOWED="cloud-user $(cat /etc/golden-admin-users 2>/dev/null | tr '\n' ' ')"
 bad=0
 while IFS= read -r hit; do
   [ -n "$hit" ] || continue
