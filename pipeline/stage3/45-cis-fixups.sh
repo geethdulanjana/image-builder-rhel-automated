@@ -3,7 +3,7 @@
 # installed and before the scan gate (80-scan.sh). Owner decision 2026-12: raw CIS
 # hardening, no exceptions where the rule can be met. Needed because the Tencent-provided
 # encryption-capable base image has its own auditd.conf and no cis-instance units.
-# Also installs cis-golden-boot.service + .timer for settings that change after launch
+# Also installs cis-golden-boot.service (every boot) for settings that change after launch
 # (root password, cloud-user dot files, agent logs, launch-time installer files).
 # Runs on the temp CVM as root via TAT. Idempotent.
 set -euo pipefail
@@ -66,15 +66,15 @@ echo "== /etc/skel init files 0640 (file_permission_user_init_files for users cr
 # cloud-init creates cloud-user from /etc/skel at every first boot.
 find /etc/skel -maxdepth 1 -type f -name '.*' -exec chmod u-s,g-wx,o-rwx {} + -print
 
-echo "== cis-golden-boot.service (every boot) + cis-golden-boot.timer (every 15 min)"
+echo "== cis-golden-boot.service (every boot)"
 # Settings Tencent or its agents change after the image is built:
 #   - Tencent sets the root password at launch          -> password inactivity
 #   - cloud-init creates cloud-user at first boot         -> home init file modes
 #   - Cloud Monitor (barad) recreates its logs as 0666    -> world-writable files
 #   - a launch-time installer unpacks /tmp/Software-Install-Scripts owned by uid 501
 #                                                         -> unowned files
-# The agents keep running after boot, so a timer repeats the fix (scans between two
-# runs can still see a freshly rotated log).
+# Runs once per boot only (owner decision 2026-12). Cloud Monitor recreates its logs as
+# 0666 while running; that is exception E-01 (docs/PROGRESS.md), not re-fixed on a timer.
 {
   printf '#!/bin/bash\n'
   printf '# Per-launch CIS settings for the golden image (image pipeline, stage3/45-cis-fixups.sh).\n'
@@ -115,23 +115,10 @@ ExecStart=/usr/bin/sh -c "/usr/local/sbin/cis-golden-boot"
 [Install]
 WantedBy=cloud-init.target
 EOF
-cat > /etc/systemd/system/cis-golden-boot.timer <<'EOF'
-# Repeat the CIS per-launch settings: Tencent agents keep creating files after boot.
-[Unit]
-Description=Repeat CIS per-launch settings every 15 minutes
-
-[Timer]
-OnBootSec=10min
-OnUnitActiveSec=15min
-AccuracySec=1min
-
-[Install]
-WantedBy=timers.target
-EOF
-chmod 0644 /etc/systemd/system/cis-golden-boot.service /etc/systemd/system/cis-golden-boot.timer
-restorecon -F /usr/local/sbin/cis-golden-boot /etc/systemd/system/cis-golden-boot.service /etc/systemd/system/cis-golden-boot.timer
+chmod 0644 /etc/systemd/system/cis-golden-boot.service
+restorecon -F /usr/local/sbin/cis-golden-boot /etc/systemd/system/cis-golden-boot.service
 systemctl daemon-reload
-systemctl enable cis-golden-boot.service cis-golden-boot.timer
+systemctl enable cis-golden-boot.service
 bash -n /usr/local/sbin/cis-golden-boot
 /usr/local/sbin/cis-golden-boot
 echo "fixups done"
