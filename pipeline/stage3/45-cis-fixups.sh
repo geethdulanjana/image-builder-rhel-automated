@@ -32,6 +32,28 @@ echo "== password inactivity (accounts_set_post_pw_existing)"
 useradd -D -f "$INACTIVE_DAYS"
 awk -F: '$2 ~ /^\$/ {print $1}' /etc/shadow | while read -r u; do chage --inactive "$INACTIVE_DAYS" "$u"; echo "  $u: inactive $INACTIVE_DAYS"; done
 
+echo "== cloud-user without sudo (sudo_remove_nopasswd)"
+# The Tencent base keeps the RHEL default: cloud-init gives cloud-user
+# "ALL=(ALL) NOPASSWD:ALL" (/etc/sudoers.d/90-cloud-init-users) on every new instance.
+# Owner decision 2026-12-05: cloud-user exists, no sudo, no keys; admin via TAT/OrcaTerm.
+# cloud.cfg.d is merged over cloud.cfg (drop-in wins), so only sudo changes here.
+CI_DROPIN=/etc/cloud/cloud.cfg.d/90-golden-default-user.cfg
+cat > "$CI_DROPIN" <<'EOF'
+# Golden image (pipeline/stage3/45-cis-fixups.sh): cloud-user gets no sudo (CIS
+# sudo_remove_nopasswd). Admin access via TAT / OrcaTerm and the OS team users.
+system_info:
+  default_user:
+    name: cloud-user
+    sudo: false
+EOF
+chmod 0644 "$CI_DROPIN"; restorecon -F "$CI_DROPIN"
+cloud-init schema -c "$CI_DROPIN" 2>&1 || echo "WARNING: cloud-init schema check did not pass for $CI_DROPIN"
+# The file cloud-init already wrote on this temp CVM (cleanup also removes it).
+rm -f /etc/sudoers.d/90-cloud-init-users
+visudo -c >/dev/null
+nopw=$(grep -rnE '^[^#]*(NOPASSWD|!authenticate)' /etc/sudoers /etc/sudoers.d/ 2>/dev/null || true)
+[ -z "$nopw" ] && echo "no active NOPASSWD rules" || { echo "active NOPASSWD rules:"; echo "$nopw"; }
+
 echo "== installer leftovers in /tmp, /var/tmp (Tencent image build)"
 rm -rf /tmp/Software-Install-Scripts /tmp/ydeye_install.log
 for d in /tmp /var/tmp; do find "$d" -xdev \( -nouser -o -nogroup \) -print -exec rm -rf {} + 2>/dev/null || true; done
