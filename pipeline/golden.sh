@@ -14,9 +14,9 @@
 #   REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET
 #   TAGS_JSON  JSON list of {"Key","Value"} (organisation tags)
 #   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [80]; DISK_TYPE [CLOUD_BSSD]
-#   SKIP_STEPS ["10-disk 25-satellite-client"]  stage3 steps not run (space-separated names).
+#   SKIP_STEPS ["10-disk"]  stage3 steps not run (space-separated names).
 #     10-disk: the 80 GiB base already has its layout (no growpart / LV resize).
-#     25-satellite-client: Satellite not used for now (the tailoring file is skipped too).
+#     Add 25-satellite-client to skip Satellite registration (the tailoring file is skipped too).
 #     Set SKIP_STEPS="" to run every step.
 set -euo pipefail
 export HOME=${HOME:-/root}
@@ -31,7 +31,7 @@ for v in REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET; do
 done
 INSTANCE_TYPE=${INSTANCE_TYPE:-SA5.MEDIUM4}
 DISK_GB=${DISK_GB:-80}                 # must be >= the base image size (80 GiB)
-SKIP_STEPS=${SKIP_STEPS-10-disk 25-satellite-client}
+SKIP_STEPS=${SKIP_STEPS-10-disk}
 DISK_TYPE=${DISK_TYPE:-CLOUD_BSSD}
 TAGS_JSON=${TAGS_JSON:-[]}
 
@@ -47,6 +47,22 @@ ALLOWED_FILE=$DIR/stage3/allowed-failures-$VARIANT.txt
 [[ -f $ALLOWED_FILE ]] || { echo "ERROR: missing $ALLOWED_FILE" >&2; exit 2; }
 ALLOWED_B64=$(base64 -w0 "$ALLOWED_FILE")
 
+# Satellite settings baked into the image (stage3/satellite-defaults.conf, no secrets in Git
+# beyond the activation key name). Checked here so a placeholder cannot reach an image.
+SAT_DEFAULTS_B64=""
+if [[ " $SKIP_STEPS " != *" 25-satellite-client "* ]]; then
+  SAT_FILE=$DIR/stage3/satellite-defaults.conf
+  [[ -f $SAT_FILE ]] || { echo "ERROR: missing $SAT_FILE" >&2; exit 2; }
+  SAT_CLEAN=$(grep -vE '^[[:space:]]*(#|$)' "$SAT_FILE" || true)
+  if grep -qvE '^[A-Z_]+=[A-Za-z0-9._-]*$' <<<"$SAT_CLEAN"; then
+    echo "ERROR: $SAT_FILE: only KEY=VALUE lines with letters, digits and . _ - are allowed" >&2; exit 2
+  fi
+  for k in SATELLITE_FQDN SATELLITE_ORG SATELLITE_ACTIVATION_KEY; do
+    v=$(sed -n "s/^$k=//p" <<<"$SAT_CLEAN" | tail -1)
+    [[ -n $v && $v != CHANGE_ME ]] || { echo "ERROR: set $k in $SAT_FILE (or add 25-satellite-client to SKIP_STEPS)" >&2; exit 2; }
+  done
+  SAT_DEFAULTS_B64=$(printf '%s\n' "$SAT_CLEAN" | base64 -w0)
+fi
 log() { echo "$(date -u +%T)  $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 cvm() { tccli cvm "$1" --use-cvm-role --region "$REGION" "${@:2}"; }
@@ -170,7 +186,8 @@ for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   name=$(basename "$f" .sh)
   if [[ " $SKIP_STEPS " == *" $name "* ]]; then log "step $name: skipped (SKIP_STEPS)"; continue; fi
   extra=""
-  [[ $name == 25-satellite-client ]] && extra=$IDENT_ENV
+  [[ $name == 25-satellite-client ]] && extra="$IDENT_ENV
+$(printf 'export SATELLITE_DEFAULTS_B64=%q' "$SAT_DEFAULTS_B64")"
   tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
 done
 

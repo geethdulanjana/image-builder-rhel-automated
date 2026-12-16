@@ -29,7 +29,7 @@ sequenceDiagram
   Op->>B: TAT run-golden (variant, base_image)
   B->>CVM: RunInstances (base image, az1, no public IP, Cloud Monitor ON, Cloud Security OFF)
   B->>CVM: wait RUNNING + TAT agent online
-  B->>T: TAT: 05-base-check (base facts, scanner present), 08-locale (LANG=C.UTF-8), 10-disk (skipped by default), 15-tencent-agents (Cloud Monitor wait), 20-agents, 25-satellite-client (skipped by default), 30-users, 35-gsoc-rsyslog, 40-hardening, 45-cis-fixups (as root)
+  B->>T: TAT: 05-base-check (base facts, scanner present), 08-locale (LANG=C.UTF-8), 10-disk (skipped by default), 15-tencent-agents (Cloud Monitor wait), 20-agents, 25-satellite-client, 30-users, 35-gsoc-rsyslog, 40-hardening, 45-cis-fixups (as root)
   B->>T: TAT: 80-scan (OpenSCAP L1, gate on allowed exceptions)
   B->>T: TAT: 81-upload-reports (curl PUT to COS with pre-signed URLs)
   B->>COS: upload reports/<image-name>/
