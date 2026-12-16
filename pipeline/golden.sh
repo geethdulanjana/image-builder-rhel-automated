@@ -49,7 +49,7 @@ ALLOWED_B64=$(base64 -w0 "$ALLOWED_FILE")
 
 # Satellite settings baked into the image (stage3/satellite-defaults.conf, no secrets in Git
 # beyond the activation key name). Checked here so a placeholder cannot reach an image.
-SAT_DEFAULTS_B64=""
+SAT_DEFAULTS_B64=""; SAT_CA_B64=""
 if [[ " $SKIP_STEPS " != *" 25-satellite-client "* ]]; then
   SAT_FILE=$DIR/stage3/satellite-defaults.conf
   [[ -f $SAT_FILE ]] || { echo "ERROR: missing $SAT_FILE" >&2; exit 2; }
@@ -62,6 +62,12 @@ if [[ " $SKIP_STEPS " != *" 25-satellite-client "* ]]; then
     [[ -n $v && $v != CHANGE_ME ]] || { echo "ERROR: set $k in $SAT_FILE (or add 25-satellite-client to SKIP_STEPS)" >&2; exit 2; }
   done
   SAT_DEFAULTS_B64=$(printf '%s\n' "$SAT_CLEAN" | base64 -w0)
+  # Satellite CA certificate (public; from the Satellite: /var/www/html/pub/katello-server-ca.crt)
+  SAT_CA=$DIR/stage3/satellite-ca.crt
+  [[ -f $SAT_CA ]] || { echo "ERROR: missing $SAT_CA (copy /var/www/html/pub/katello-server-ca.crt from the Satellite)" >&2; exit 2; }
+  openssl x509 -in "$SAT_CA" -noout >/dev/null 2>&1 || { echo "ERROR: $SAT_CA is not a PEM certificate" >&2; exit 2; }
+  openssl x509 -in "$SAT_CA" -noout -checkend 2592000 >/dev/null || { echo "ERROR: $SAT_CA expires within 30 days" >&2; exit 2; }
+  SAT_CA_B64=$(base64 -w0 "$SAT_CA")
 fi
 log() { echo "$(date -u +%T)  $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -200,7 +206,7 @@ for f in "$DIR"/stage3/[0-7][0-9]-*.sh; do
   if [[ " $SKIP_STEPS " == *" $name "* ]]; then log "step $name: skipped (SKIP_STEPS)"; continue; fi
   extra=""
   [[ $name == 25-satellite-client ]] && extra="$IDENT_ENV
-$(printf 'export SATELLITE_DEFAULTS_B64=%q' "$SAT_DEFAULTS_B64")"
+$(printf 'export SATELLITE_DEFAULTS_B64=%q SATELLITE_CA_B64=%q' "$SAT_DEFAULTS_B64" "$SAT_CA_B64")"
   tat_run "$name" "$f" 3600 "$extra" || die "step $name failed"
 done
 

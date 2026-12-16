@@ -13,10 +13,13 @@
 #  - logs: /var/log/satellite-register.log (+ journal, forwarded by rsyslog to GSOC),
 #    /var/log/rhsm/rhsm.log (subscription-manager).
 # Environment (prepended by golden.sh): GOLD_NAME BASE_ID BASE_NAME VARIANT CIS GIT_COMMIT
-#   SATELLITE_DEFAULTS_B64
+#   SATELLITE_DEFAULTS_B64  SATELLITE_CA_B64 (stage3/satellite-ca.crt: the Satellite CA certificate)
+#  - HTTPS only (port 443): the Satellite allows 443 and 9090, not 80. The CA certificate
+#    is baked in, so the first connection is already verified (no trust-on-first-use).
 # Runs on the temp CVM as root via TAT. Idempotent.
 set -euo pipefail
 : "${SATELLITE_DEFAULTS_B64:?SATELLITE_DEFAULTS_B64 not set (golden.sh passes stage3/satellite-defaults.conf)}"
+: "${SATELLITE_CA_B64:?SATELLITE_CA_B64 not set (golden.sh passes stage3/satellite-ca.crt)}"
 
 echo "== image identity: /etc/golden-image-release"
 cat > /etc/golden-image-release <<EOF
@@ -37,6 +40,11 @@ chmod 0600 /etc/golden-satellite-defaults.conf; chown root:root /etc/golden-sate
 restorecon -F /etc/golden-satellite-defaults.conf
 # print without the activation key
 sed -E 's/^(SATELLITE_ACTIVATION_KEY=).*/\1<hidden>/' /etc/golden-satellite-defaults.conf
+echo "== Satellite CA certificate: /etc/golden-satellite-ca.pem"
+printf '%s' "$SATELLITE_CA_B64" | base64 -d > /etc/golden-satellite-ca.pem
+chmod 0644 /etc/golden-satellite-ca.pem; chown root:root /etc/golden-satellite-ca.pem
+restorecon -F /etc/golden-satellite-ca.pem
+openssl x509 -in /etc/golden-satellite-ca.pem -noout -subject -enddate
 
 echo "== first-boot registration: satellite-register.service"
 cat > /usr/local/sbin/satellite-register <<'EOS'
@@ -52,6 +60,7 @@ umask 027
 LOG=/var/log/satellite-register.log
 DEFAULTS=/etc/golden-satellite-defaults.conf
 CONF=/etc/sysconfig/satellite
+CA=/etc/golden-satellite-ca.pem          # baked-in Satellite CA (HTTPS from the first request)
 DONE=/var/lib/satellite-register.done
 
 say()  { echo "$(date -u +%FT%TZ) satellite-register: $*"; }
@@ -72,17 +81,19 @@ main() {
   # wait for name resolution and the Satellite (up to 10 min)
   up=0
   for i in $(seq 1 60); do
-    if curl -fsS -m 10 -o /dev/null "http://$SATELLITE_FQDN/pub/" 2>/tmp/sat-curl.err; then up=1; break; fi
+    if curl -fsS -m 10 --cacert "$CA" -o /dev/null "https://$SATELLITE_FQDN/pub/" 2>/tmp/sat-curl.err; then up=1; break; fi
+    # TLS failure: wrong CA or name (e.g. user data points to another Satellite); retrying will not help
+    if grep -qiE 'SSL|certificate' /tmp/sat-curl.err; then fail "TLS check of https://$SATELLITE_FQDN failed: $(tr '\n' ' ' </tmp/sat-curl.err) (CA $CA does not match this Satellite)"; rm -f /tmp/sat-curl.err; return 1; fi
     [ "$i" -eq 1 ] || [ $((i % 6)) -eq 0 ] && say "waiting for $SATELLITE_FQDN (try $i/60): DNS=$(getent hosts "$SATELLITE_FQDN" | awk '{print $1}' | head -1) curl: $(tr '\n' ' ' </tmp/sat-curl.err)"
     sleep 10
   done
   rm -f /tmp/sat-curl.err
-  [ "$up" -eq 1 ] || { fail "$SATELLITE_FQDN not reachable after 10 min (DNS: $(getent hosts "$SATELLITE_FQDN" | awk '{print $1}' | head -1), check private DNS zone association, CCN route, Satellite security group)"; return 1; }
+  [ "$up" -eq 1 ] || { fail "$SATELLITE_FQDN not reachable after 10 min (DNS: $(getent hosts "$SATELLITE_FQDN" | awk '{print $1}' | head -1), check private DNS zone association, CCN route, Satellite security group allows TCP 443 from this VPC)"; return 1; }
   say "Satellite reachable"
 
   if ! subscription-manager identity >/dev/null 2>&1; then
-    curl -fsS -o /root/katello-ca-consumer.rpm \
-      "http://$SATELLITE_FQDN/pub/katello-ca-consumer-latest.noarch.rpm" || { fail "CA package download failed"; return 1; }
+    curl -fsS --cacert "$CA" -o /root/katello-ca-consumer.rpm \
+      "https://$SATELLITE_FQDN/pub/katello-ca-consumer-latest.noarch.rpm" || { fail "CA package download failed"; return 1; }
     rpm -Uvh --replacepkgs /root/katello-ca-consumer.rpm && rm -f /root/katello-ca-consumer.rpm
     # image identity as host facts
     if [ -f /etc/golden-image-release ]; then
@@ -156,7 +167,7 @@ chmod 0644 /etc/systemd/system/satellite-register.service
 
 restorecon -F /usr/local/sbin/satellite-register \
   /etc/systemd/system/satellite-register.service /etc/logrotate.d/satellite-register \
-  /etc/golden-image-release
+  /etc/golden-image-release /etc/golden-satellite-ca.pem
 bash -n /usr/local/sbin/satellite-register
 systemctl daemon-reload
 systemctl enable satellite-register.service
