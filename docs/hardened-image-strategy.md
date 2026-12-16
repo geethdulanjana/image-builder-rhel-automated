@@ -37,7 +37,6 @@ flowchart LR
   BASE --> GOLD[Golden image<br/>org changes, scan gate,<br/>cleanup, CreateImage]
   GOLD --> CVM[Server launched<br/>from golden image]
   CVM -->|first boot: register| SAT[Red Hat Satellite]
-  SAT -->|weekly scan over SSH| CVM
   CVM -->|compliance report| SAT
 ```
 
@@ -46,7 +45,7 @@ flowchart LR
 | Base image build + import (Red Hat Image Builder -> Tencent) | **Automated** (one TAT command) | RHEL 10.2, CIS L2 base `v1.0.4`: 418 pass, 5 fail, all written exceptions; clean boot; Tencent import inspection passes |
 | Golden image (disk layout, Tencent Cloud Monitor, Satellite client, scan gate, identity cleanup) | **Automated** (one TAT command) | 417 pass / 6 fail / **0 unexpected**; build stops on any unexpected failure; reports kept 365 days |
 | Registration at first boot | **Proven** on test Satellite | New server registered, set its automation account, scanned and uploaded within ~1 minute of boot |
-| Recurring compliance scans | **Proven** | Satellite job over SSH (CIS-compliant sudo), weekly schedule; 417 pass / 0 fail against the golden baseline |
+| Recurring compliance scans | **Not set up** | Proven on the test Satellite over SSH remote execution; removed for the production Satellite (no SSH user on the image). Only the first scan after registration runs. |
 | Drift detection | **Proven** | Changing root-login setting on a test server showed as failed rules in Satellite |
 | Image identity | **Proven** | Satellite shows which golden image, base image, CIS profile and pipeline commit each server came from |
 

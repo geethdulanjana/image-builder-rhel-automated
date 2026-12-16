@@ -17,7 +17,7 @@ satellite/consumer_export/
 satellite/signature
 *manifest*.zip
 consumer_export.zip
-# Launch user data with secrets (Satellite key, satrex password hash)
+# Launch user data with secrets (optional Satellite overrides)
 *.userdata.yaml
 # Local scan reports (contain host details)
 docs/*.html
