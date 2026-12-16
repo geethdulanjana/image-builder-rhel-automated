@@ -158,11 +158,13 @@ tat_run() {
         | jq -r '.InvocationId // empty')
   [[ -n $inv ]] || { log "step $name: RunCommand failed"; return 1; }
   log "step $name: invocation $inv"
+  local t0=$SECONDS last=0
   while :; do
     sleep 10
     r=$(tat DescribeInvocationTasks --HideOutput false \
           --Filters "$(jq -cn --arg i "$inv" '[{Name:"invocation-id",Values:[$i]}]')")
     st=$(jq -r '.InvocationTaskSet[0].TaskStatus // "PENDING"' <<<"$r")
+    if (( SECONDS - t0 - last >= 60 )); then last=$((SECONDS - t0)); log "step $name: $st (${last}s)"; fi
     case $st in PENDING|DELIVERING|DELIVER_DELAYED|RUNNING|CANCELLING) continue ;; esac
     break
   done
@@ -173,10 +175,21 @@ tat_run() {
   [[ $st == SUCCESS ]]
 }
 
-log "waiting for cloud-init to finish"
-printf 'cloud-init status --wait >/dev/null 2>&1 || true\ncloud-init status --long || true\nsystemctl is-system-running || true\n' > "$RDIR/.wait.sh"
-tat_run 00-wait "$RDIR/.wait.sh" 1800 || die "cloud-init wait failed"
-rm -f "$RDIR/.wait.sh"
+log "waiting for cloud-init to finish (max 10 min)"
+cat > "$RDIR/.wait.sh" <<'EOW'
+timeout 600 cloud-init status --wait >/dev/null 2>&1; rc=$?
+echo "cloud-init status --wait exit $rc (124 = still running after 10 min)"
+cloud-init status --long 2>&1 || true
+echo "== system state: $(systemctl is-system-running 2>&1)"
+echo "== pending systemd jobs"; systemctl list-jobs --no-pager 2>&1 | head -20
+echo "== failed units"; systemctl --failed --no-pager 2>&1 | head -20
+echo "== cloud-init stage timing"; cloud-init analyze show 2>&1 | tail -30
+echo "== cloud-init.log (last 40 lines)"; tail -40 /var/log/cloud-init.log 2>&1
+echo "== package or network processes"; ps -eo pid,etimes,args | grep -E 'dnf|yum|rpm|curl|wget|cloud-init' | grep -v grep
+[ "$rc" -ne 124 ] || { echo "ERROR: cloud-init did not finish in 10 min (see above)"; exit 1; }
+exit 0
+EOW
+tat_run 00-wait "$RDIR/.wait.sh" 1200 || die "cloud-init did not finish (see step-00-wait.log above; use keep_on_fail=1 to inspect the temp CVM)"rm -f "$RDIR/.wait.sh"
 
 # Image identity for 25-satellite-client.sh (/etc/golden-image-release).
 IDENT_ENV=$(printf 'export GOLD_NAME=%q BASE_ID=%q BASE_NAME=%q VARIANT=%q CIS=%q GIT_COMMIT=%q' \
