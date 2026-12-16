@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 3: Red Hat Satellite client pieces for registration and compliance tracking.
+# Stage 3: Red Hat Satellite registration at first boot (registration only).
 # Design: docs/compliance-tracking-design.md. Owner decisions 2026-12:
 #  - every instance registers at FIRST BOOT with no action by the team that launches it:
 #    the Satellite name, organization and activation key are baked into the image
@@ -9,10 +9,9 @@
 #  - registration is subscription-manager + activation key. No registration token
 #    (the bearer token of Satellite's "global registration" curl) is stored anywhere.
 #  - no remote execution: no SSH user for Satellite, no sudo rule, no password in user data.
-#  - compliance: /usr/local/sbin/golden-compliance-scan runs locally right after
-#    registration and uploads the result to Satellite (a later schedule is not set up).
+#  - no compliance scan or tailoring file (owner decision 2026-12: registration only).
 #  - logs: /var/log/satellite-register.log (+ journal, forwarded by rsyslog to GSOC),
-#    /var/log/golden-compliance-scan.log, /var/log/rhsm/rhsm.log (subscription-manager).
+#    /var/log/rhsm/rhsm.log (subscription-manager).
 # Environment (prepended by golden.sh): GOLD_NAME BASE_ID BASE_NAME VARIANT CIS GIT_COMMIT
 #   SATELLITE_DEFAULTS_B64
 # Runs on the temp CVM as root via TAT. Idempotent.
@@ -46,8 +45,7 @@ cat > /usr/local/sbin/satellite-register <<'EOS'
 # pipeline/stage3/25-satellite-client.sh).
 # Settings: /etc/golden-satellite-defaults.conf (baked into the image), then optional
 # overrides from user data in /etc/sysconfig/satellite (deleted after use):
-#   SATELLITE_FQDN  SATELLITE_ORG  SATELLITE_ACTIVATION_KEY  SATELLITE_POLICY_ID
-#   SATELLITE_TAILORING
+#   SATELLITE_FQDN  SATELLITE_ORG  SATELLITE_ACTIVATION_KEY
 # Log: /var/log/satellite-register.log and the journal (identifier satellite-register).
 set -u
 umask 027
@@ -104,8 +102,6 @@ main() {
   cat > /etc/golden-satellite.conf <<EOF
 SATELLITE_FQDN=$SATELLITE_FQDN
 SATELLITE_ORG=$SATELLITE_ORG
-SATELLITE_POLICY_ID=${SATELLITE_POLICY_ID:-}
-SATELLITE_TAILORING=${SATELLITE_TAILORING:-}
 EOF
   chmod 0644 /etc/golden-satellite.conf
   [ -f "$CONF" ] && { shred -u "$CONF" 2>/dev/null || rm -f "$CONF"; }
@@ -113,12 +109,6 @@ EOF
   say "REGISTERED to $SATELLITE_FQDN ($SATELLITE_ORG)"
   logger -t satellite-register -p daemon.notice "registered to $SATELLITE_FQDN ($SATELLITE_ORG)"
 
-  # first compliance scan right after registration
-  if [ -n "${SATELLITE_POLICY_ID:-}" ]; then
-    /usr/local/sbin/golden-compliance-scan || say "WARNING: first compliance scan failed (see /var/log/golden-compliance-scan.log)"
-  else
-    say "no SATELLITE_POLICY_ID: first compliance scan skipped"
-  fi
   return 0
 }
 
@@ -128,7 +118,7 @@ EOS
 chmod 0755 /usr/local/sbin/satellite-register
 
 cat > /etc/logrotate.d/satellite-register <<'EOF'
-/var/log/satellite-register.log /var/log/golden-compliance-scan.log {
+/var/log/satellite-register.log {
     weekly
     rotate 8
     compress
@@ -164,53 +154,10 @@ WantedBy=cloud-init.target
 EOF
 chmod 0644 /etc/systemd/system/satellite-register.service
 
-echo "== compliance scan: /usr/local/sbin/golden-compliance-scan"
-cat > /usr/local/sbin/golden-compliance-scan <<'EOS'
-#!/bin/bash
-# OpenSCAP scan against the golden baseline (CIS profile + golden tailoring) and upload
-# of the ARF report to Satellite (image pipeline, pipeline/stage3/25-satellite-client.sh).
-# Run by Satellite remote execution (weekly) and once after registration.
-# Config: /etc/golden-satellite.conf (written at registration), /etc/golden-image-release.
-# Log: /var/log/golden-compliance-scan.log (summary also to syslog -> GSOC).
-set -u
-umask 027
-LOG=/var/log/golden-compliance-scan.log
-note() { echo "$(date -u +%FT%TZ) golden-compliance-scan: $*" | tee -a "$LOG"; logger -t golden-compliance-scan "$*" 2>/dev/null; }
-. /etc/golden-satellite.conf
-. /etc/golden-image-release
-[ -n "${SATELLITE_POLICY_ID:-}" ] || { note "no SATELLITE_POLICY_ID"; exit 1; }
-VARIANT_ID=$(echo "${GOLDEN_VARIANT:-cvm-l2}" | tr '-' '_')
-TAILORING=${SATELLITE_TAILORING:-tailoring-golden-${GOLDEN_VARIANT:-cvm-l2}.xml}
-PROFILE=xccdf_org.imgpipe_profile_golden_$VARIANT_ID
-DS=/usr/share/xml/scap/ssg/content/ssg-rhel10-ds.xml
-W=/var/lib/golden-compliance
-install -d -m 0700 "$W"
-curl -fsS -o "$W/tailoring.xml" "http://$SATELLITE_FQDN/pub/golden/$TAILORING" || { note "tailoring download failed ($TAILORING)"; exit 1; }
-oscap xccdf eval --tailoring-file "$W/tailoring.xml" --profile "$PROFILE" \
-  --results-arf "$W/arf.xml" "$DS" > "$W/scan.txt" 2>&1
-rc=$?
-[ "$rc" -eq 1 ] && { tail -5 "$W/scan.txt" | tee -a "$LOG"; note "oscap error"; exit 1; }
-pass=$(grep -cP '^Result\s+pass' "$W/scan.txt"); fail=$(grep -cP '^Result\s+fail' "$W/scan.txt")
-note "scan done: pass=$pass fail=$fail (profile $PROFILE)"
-grep -B3 -P '^Result\s+fail' "$W/scan.txt" | grep '^Title' | sed 's/^Title\s*/  FAIL: /' | tee -a "$LOG"
-python3 -c "import bz2,sys;open(sys.argv[2],'wb').write(bz2.compress(open(sys.argv[1],'rb').read()))" \
-  "$W/arf.xml" "$W/arf.xml.bz2"
-code=$(curl -sS -o "$W/upload.txt" -w '%{http_code}' \
-  --cert /etc/pki/consumer/cert.pem --key /etc/pki/consumer/key.pem \
-  --cacert /etc/rhsm/ca/katello-server-ca.pem \
-  -H 'Content-Type: text/xml' -H 'Content-Encoding: x-bzip2' \
-  --data-binary @"$W/arf.xml.bz2" "https://$SATELLITE_FQDN:9090/compliance/arf/$SATELLITE_POLICY_ID")
-note "upload to Satellite: HTTP $code $(cat "$W/upload.txt" 2>/dev/null)"
-rm -f "$W/arf.xml" "$W/arf.xml.bz2"
-[ "$code" = 200 ]
-EOS
-chmod 0755 /usr/local/sbin/golden-compliance-scan
-
-restorecon -F /usr/local/sbin/satellite-register /usr/local/sbin/golden-compliance-scan \
+restorecon -F /usr/local/sbin/satellite-register \
   /etc/systemd/system/satellite-register.service /etc/logrotate.d/satellite-register \
   /etc/golden-image-release
 bash -n /usr/local/sbin/satellite-register
-bash -n /usr/local/sbin/golden-compliance-scan
 systemctl daemon-reload
 systemctl enable satellite-register.service
 echo "satellite client pieces installed"

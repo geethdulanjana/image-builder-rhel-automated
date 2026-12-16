@@ -16,7 +16,7 @@
 #   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [80]; DISK_TYPE [CLOUD_BSSD]
 #   SKIP_STEPS ["10-disk"]  stage3 steps not run (space-separated names).
 #     10-disk: the 80 GiB base already has its layout (no growpart / LV resize).
-#     Add 25-satellite-client to skip Satellite registration (the tailoring file is skipped too).
+#     Add 25-satellite-client to skip Satellite registration.
 #     Set SKIP_STEPS="" to run every step.
 set -euo pipefail
 export HOME=${HOME:-/root}
@@ -212,7 +212,7 @@ tat_run 80-scan "$DIR/stage3/80-scan.sh" 3600 || SCAN_OK=0
 # builder signs one PUT URL per file (valid 1 h, that object only) and the temp CVM
 # uploads with curl; it gets no credentials and no build user or SSH access is needed.
 # The URLs are part of the TAT command content (kept in the TAT invocation history
-# until they expire). The builder then downloads the files for the tailoring step.
+# until they expire). The builder then downloads them as build evidence.
 REPORTS=(summary.txt results.txt eval.txt results.xml report.html "$DS" ssg-version.txt)
 UP=$RDIR/.upload.sh
 {
@@ -238,14 +238,6 @@ if [[ $UPLOAD_OK == 1 ]]; then
 else
   log "WARNING: not all scan reports reached COS"
   [[ $SCAN_OK == 1 ]] && die "scan passed but reports are missing; not creating an image without evidence"
-fi
-# Satellite drift baseline for this build: CIS profile minus the allowed exceptions,
-# made from the exact datastream the image was scanned with.
-if [[ -f $RDIR/ssg-rhel10-ds.xml && " $SKIP_STEPS " != *" 25-satellite-client "* ]]; then
-  REPO_RAW="file://$DIR/.." bash "$DIR/../satellite/make-tailoring.sh" "$VARIANT" \
-    "$RDIR/ssg-rhel10-ds.xml" "$RDIR/tailoring-golden-$VARIANT.xml" > "$RDIR/tailoring.log" 2>&1 \
-    && log "tailoring file: tailoring-golden-$VARIANT.xml" \
-    || log "WARNING: tailoring file not created (see tailoring.log)"
 fi
 for f in "$RDIR"/*; do
   [[ -f $f ]] && "$DIR/import-to-tencent.sh" put "$f" "reports/$GOLD_NAME/$(basename "$f")" >/dev/null

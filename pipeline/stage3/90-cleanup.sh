@@ -46,9 +46,8 @@ subscription-manager unregister >/dev/null 2>&1 || true
 subscription-manager clean >/dev/null 2>&1 || true
 rm -rf /etc/pki/consumer/* /etc/rhsm/facts/golden_image.facts
 rm -f /etc/sysconfig/satellite /etc/golden-satellite.conf /var/lib/satellite-register.done
-rm -rf /var/lib/golden-compliance
 # build-time logs of the Satellite pieces; the baked defaults (/etc/golden-satellite-defaults.conf) stay
-rm -f /var/log/satellite-register.log* /var/log/golden-compliance-scan.log* /var/log/rhsm/rhsm.log*
+rm -f /var/log/satellite-register.log* /var/log/rhsm/rhsm.log*
 # Only when the Satellite step ran (golden.sh SKIP_STEPS may skip 25-satellite-client).
 if [ -f /etc/systemd/system/satellite-register.service ]; then
   systemctl is-enabled satellite-register.service >/dev/null 2>&1 || { echo "ERROR: satellite-register.service not enabled"; exit 1; }
