@@ -8,11 +8,9 @@
 #    (/etc/sysconfig/satellite, cloud-init write_files), e.g. a different Satellite.
 #  - registration is subscription-manager + activation key. No registration token
 #    (the bearer token of Satellite's "global registration" curl) is stored anywhere.
-#  - Satellite runs jobs over SSH as "satrex" with sudo + password (CIS kept); the
-#    password arrives as a SHA-512 hash in the user data (optional; without it satrex
-#    stays locked and remote execution does not work).
-#  - compliance: Satellite runs /usr/local/sbin/golden-compliance-scan weekly over SSH;
-#    the first scan runs locally right after registration.
+#  - no remote execution: no SSH user for Satellite, no sudo rule, no password in user data.
+#  - compliance: /usr/local/sbin/golden-compliance-scan runs locally right after
+#    registration and uploads the result to Satellite (a later schedule is not set up).
 #  - logs: /var/log/satellite-register.log (+ journal, forwarded by rsyslog to GSOC),
 #    /var/log/golden-compliance-scan.log, /var/log/rhsm/rhsm.log (subscription-manager).
 # Environment (prepended by golden.sh): GOLD_NAME BASE_ID BASE_NAME VARIANT CIS GIT_COMMIT
@@ -41,22 +39,6 @@ restorecon -F /etc/golden-satellite-defaults.conf
 # print without the activation key
 sed -E 's/^(SATELLITE_ACTIVATION_KEY=).*/\1<hidden>/' /etc/golden-satellite-defaults.conf
 
-echo "== satrex: Satellite remote execution user (sudo with password)"
-getent group sshusers >/dev/null || groupadd -r sshusers
-id satrex >/dev/null 2>&1 || useradd -m -G sshusers -c "Satellite remote execution" satrex
-# sshd must allow satrex (base images differ): warn if sshusers is not in AllowGroups
-allow=$(sshd -T 2>/dev/null | awk 'tolower($1)=="allowgroups"{for(i=2;i<=NF;i++) print $i}')
-if [ -n "$allow" ] && ! grep -qx sshusers <<<"$allow"; then
-  echo "WARNING: sshd AllowGroups ($(echo $allow)) does not include sshusers; Satellite SSH as satrex will be refused"
-fi
-usermod -p '!' satrex                       # locked until first boot sets the hash
-install -d -m 0700 -o satrex -g satrex /home/satrex/.ssh /var/lib/satrex-rex
-restorecon -RF /home/satrex /var/lib/satrex-rex
-printf '%s\n' '# Satellite remote execution (image pipeline). Sudo asks for the password (CIS).' \
-  'satrex ALL=(ALL) ALL' > /etc/sudoers.d/50-satrex
-chmod 0440 /etc/sudoers.d/50-satrex
-visudo -cf /etc/sudoers.d/50-satrex
-
 echo "== first-boot registration: satellite-register.service"
 cat > /usr/local/sbin/satellite-register <<'EOS'
 #!/bin/bash
@@ -65,7 +47,7 @@ cat > /usr/local/sbin/satellite-register <<'EOS'
 # Settings: /etc/golden-satellite-defaults.conf (baked into the image), then optional
 # overrides from user data in /etc/sysconfig/satellite (deleted after use):
 #   SATELLITE_FQDN  SATELLITE_ORG  SATELLITE_ACTIVATION_KEY  SATELLITE_POLICY_ID
-#   SATELLITE_TAILORING  SATREX_PASSWORD_HASH='$6$...'   (openssl passwd -6)
+#   SATELLITE_TAILORING
 # Log: /var/log/satellite-register.log and the journal (identifier satellite-register).
 set -u
 umask 027
@@ -119,23 +101,6 @@ main() {
   fi
   subscription-manager identity 2>&1 | sed 's/^/  /'
 
-  if [ -n "${SATREX_PASSWORD_HASH:-}" ]; then
-    usermod -p "$SATREX_PASSWORD_HASH" satrex && chage -d "$(date +%F)" -m 1 -M 365 -W 7 satrex
-    faillock --user satrex --reset 2>/dev/null || true
-    say "satrex password set from user data"
-  else
-    say "no SATREX_PASSWORD_HASH in user data: satrex stays locked (remote execution will not work)"
-  fi
-  if curl -fsS --cacert /etc/rhsm/ca/katello-server-ca.pem -o /home/satrex/.ssh/authorized_keys.new \
-       "https://$SATELLITE_FQDN:9090/ssh/pubkey"; then
-    mv -f /home/satrex/.ssh/authorized_keys.new /home/satrex/.ssh/authorized_keys
-    chown satrex:satrex /home/satrex/.ssh/authorized_keys; chmod 0600 /home/satrex/.ssh/authorized_keys
-    restorecon -RF /home/satrex/.ssh
-    say "Satellite SSH key installed for satrex"
-  else
-    say "WARNING: could not fetch the Satellite SSH key (port 9090 blocked?)"
-  fi
-
   cat > /etc/golden-satellite.conf <<EOF
 SATELLITE_FQDN=$SATELLITE_FQDN
 SATELLITE_ORG=$SATELLITE_ORG
@@ -148,7 +113,7 @@ EOF
   say "REGISTERED to $SATELLITE_FQDN ($SATELLITE_ORG)"
   logger -t satellite-register -p daemon.notice "registered to $SATELLITE_FQDN ($SATELLITE_ORG)"
 
-  # first compliance scan right after registration (Satellite runs it weekly afterwards)
+  # first compliance scan right after registration
   if [ -n "${SATELLITE_POLICY_ID:-}" ]; then
     /usr/local/sbin/golden-compliance-scan || say "WARNING: first compliance scan failed (see /var/log/golden-compliance-scan.log)"
   else
@@ -243,7 +208,7 @@ chmod 0755 /usr/local/sbin/golden-compliance-scan
 
 restorecon -F /usr/local/sbin/satellite-register /usr/local/sbin/golden-compliance-scan \
   /etc/systemd/system/satellite-register.service /etc/logrotate.d/satellite-register \
-  /etc/golden-image-release /etc/sudoers.d/50-satrex
+  /etc/golden-image-release
 bash -n /usr/local/sbin/satellite-register
 bash -n /usr/local/sbin/golden-compliance-scan
 systemctl daemon-reload
