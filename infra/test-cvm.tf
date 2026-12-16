@@ -9,7 +9,7 @@
 variable "test_image_id" {
   description = "Imported image to test (img-xxxxxxxx). Empty = no test CVM."
   type        = string
-  default     = "img-q5fnye6i"
+  default     = ""
 }
 
 variable "test_cloud_monitor" {
