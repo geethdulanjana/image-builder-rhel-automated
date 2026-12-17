@@ -21,6 +21,20 @@ module "security_groups" {
           cidr_block  = "172.30.12.228/32"
           description = "SSH from within VPC"
         },
+                {
+          action      = "ACCEPT"
+          protocol    = "TCP"
+          port        = "443"
+          cidr_block  = "172.30.12.228/32"
+          description = "SSH from within VPC"
+        },
+                {
+          action      = "ACCEPT"
+          protocol    = "TCP"
+          port        = "9090"
+          cidr_block  = "172.30.12.228/32"
+          description = "SSH from within VPC"
+        },
       ]
       egress = [
         {

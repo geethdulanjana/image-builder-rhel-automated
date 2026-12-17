@@ -18,11 +18,11 @@ variable "test_cloud_monitor" {
   default     = true
 }
 
-variable "test_user_data_file" {
-  description = "Optional local cloud-config file passed as user data (e.g. the Satellite snippet). Keep it out of Git: *.userdata.yaml is ignored."
-  type        = string
-  default     = "satellite.userdata.yaml"
-}
+# variable "test_user_data_file" {
+#   description = "Optional local cloud-config file passed as user data (e.g. the Satellite snippet). Keep it out of Git: *.userdata.yaml is ignored."
+#   type        = string
+#   default     = "satellite.userdata.yaml"
+# }
 
 variable "test_disk_encrypt" {
   description = "Encrypt the test CVM system disk with the Tencent-managed default KMS key."
@@ -57,7 +57,7 @@ module "test_cvm" {
       key_ids            = [module.ssh_keypair.key_id]
       # Encrypted system disk, default KMS key (no system_disk_kms_key_id).
       system_disk_encrypt = var.test_disk_encrypt
-      user_data           = var.test_user_data_file == "" ? null : base64encode(file(var.test_user_data_file))
+      #user_data           = var.test_user_data_file == "" ? null : base64encode(file(var.test_user_data_file))
       # Test the image as built: no Tencent monitor/security agents added at launch
       # (they create world-writable files that fail CIS).
       disable_monitor_service  = !var.test_cloud_monitor
