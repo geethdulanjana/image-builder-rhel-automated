@@ -61,13 +61,6 @@ echo "== checks"
   || { echo "ERROR: space_left_action = email needs sendmail (postfix) in the base image"; rm -f "$NEW"; exit 1; }
 rpm -q audit
 
-# our own CIS base image had an exceptions unit (older E-05/E-06); remove it if present
-if systemctl list-unit-files cis-auditd-exceptions.service >/dev/null 2>&1; then
-  systemctl disable --now cis-auditd-exceptions.service 2>/dev/null || true
-  rm -f /etc/systemd/system/cis-auditd-exceptions.service
-  systemctl daemon-reload
-fi
-
 echo "== install $CONF"
 [ -f "$CONF" ] && cp -a "$CONF" "$CONF.golden-prev"
 install -m 0640 -o root -g root "$NEW" "$CONF"; rm -f "$NEW"
