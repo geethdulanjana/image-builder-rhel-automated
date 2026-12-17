@@ -54,7 +54,8 @@ exceptions. Two rules cannot pass because InfoSec requires rsyslog forwarding to
 are recorded as scanner limitations: journald and rsyslog active together (journald is part
 of systemd and cannot be turned off) and systemd-journal-upload (applies only when journald
 is the logging system) (E-08, E-02). Approved exceptions: passwordless sudo for
-cloud-user and the OS team admins (E-09), and Cloud Monitor agent logs that the agent recreates
+cloud-user and the OS team admins (E-09), auditd logs rotate and a full audit disk does not stop the
+server (E-05, E-06), and Cloud Monitor agent logs that the agent recreates
 as world-writable on running instances (E-01). Separate access note: TAT root access path (E-04).
 Each has a reason and compensating controls in the exception register.
 

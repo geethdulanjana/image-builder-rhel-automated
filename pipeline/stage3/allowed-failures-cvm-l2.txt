@@ -3,7 +3,7 @@
 #
 # Owner decision 2026-12: raw CIS, no exceptions where the rule can be met. Removed:
 # E-01 world-writable (fixed by 45-cis-fixups.sh / cis-golden-boot), E-03 GRUB password
-# (set in the Tencent encryption-capable base), E-05/E-06 auditd (CIS values restored).
+# (set in the Tencent encryption-capable base).
 #
 # Remaining: scanner limitations, owner decision 2026-12 (keep rsyslog, InfoSec GSOC
 # requirement, docs/gsoc-logging.md). journald is part of systemd and cannot be disabled,
@@ -16,3 +16,8 @@ xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled        
 # passwordless sudo as full admins for now. 45-cis-fixups.sh fails the build if any other
 # account, group or Defaults line has NOPASSWD / !authenticate.
 xccdf_org.ssgproject.content_rule_sudo_remove_nopasswd                              # E-09 approved exception
+# E-05/E-06 owner decision 2026-12 (42-auditd.sh): a full audit disk must not stop a production
+# server. Disk-space actions log to syslog (not single/halt), logs rotate (not keep_logs).
+xccdf_org.ssgproject.content_rule_auditd_data_disk_full_action                      # E-05 approved exception
+xccdf_org.ssgproject.content_rule_auditd_data_retention_admin_space_left_action     # E-05 approved exception
+xccdf_org.ssgproject.content_rule_auditd_data_retention_max_log_file_action         # E-06 approved exception

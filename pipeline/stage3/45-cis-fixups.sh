@@ -9,24 +9,7 @@
 set -euo pipefail
 INACTIVE_DAYS=30   # CIS: lock accounts <= 45 days after password expiry
 
-echo "== auditd: CIS values (raw, no exceptions)"
-CONF=/etc/audit/auditd.conf
-setkv() {   # setkv key value
-  if grep -qiE "^\s*$1\s*=" "$CONF"; then sed -i -E "s|^\s*$1\s*=.*|$1 = $2|I" "$CONF"; else echo "$1 = $2" >> "$CONF"; fi
-}
-setkv space_left_action email
-setkv action_mail_acct root
-setkv admin_space_left_action single
-setkv disk_full_action halt
-setkv disk_error_action syslog
-setkv max_log_file_action keep_logs
-# our own CIS base image had an exceptions unit (E-05/E-06); remove it if present
-if systemctl list-unit-files cis-auditd-exceptions.service >/dev/null 2>&1; then
-  systemctl disable --now cis-auditd-exceptions.service 2>/dev/null || true
-  rm -f /etc/systemd/system/cis-auditd-exceptions.service
-fi
-grep -E '^(space_left|admin_space_left|disk_full|disk_error|max_log_file|num_logs|action_mail_acct)' "$CONF"
-auditctl --signal reload 2>/dev/null || true
+# auditd: configured by 42-auditd.sh (rotate, syslog actions; exceptions E-05/E-06).
 
 echo "== password inactivity (accounts_set_post_pw_existing)"
 useradd -D -f "$INACTIVE_DAYS"
