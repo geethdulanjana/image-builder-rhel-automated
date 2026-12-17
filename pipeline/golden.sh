@@ -54,7 +54,10 @@ ALLOWED_B64=$(base64 -w0 "$ALLOWED_FILE")
 # beyond the activation key name). Checked here so a placeholder cannot reach an image.
 SAT_DEFAULTS_B64=""; SAT_CA_B64=""
 if [[ " $SKIP_STEPS " != *" 25-satellite-client "* ]]; then
-  SAT_FILE=$DIR/stage3/satellite-defaults.conf
+  # per-variant file first (e.g. satellite-defaults-tke.conf for a RHEL 9 activation key)
+  SAT_FILE=$DIR/stage3/satellite-defaults-$VARIANT.conf
+  [[ -f $SAT_FILE ]] || SAT_FILE=$DIR/stage3/satellite-defaults.conf
+  echo "Satellite defaults: $(basename "$SAT_FILE")"
   [[ -f $SAT_FILE ]] || { echo "ERROR: missing $SAT_FILE" >&2; exit 2; }
   SAT_CLEAN=$(grep -vE '^[[:space:]]*(#|$)' "$SAT_FILE" || true)
   if grep -qvE '^[A-Z_]+=[A-Za-z0-9._-]*$' <<<"$SAT_CLEAN"; then
