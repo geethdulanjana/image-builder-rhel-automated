@@ -2,7 +2,7 @@
 # Stages 3-5: build a golden image from a CIS base image. Runs on the builder CVM
 # (TAT command <prefix>-run-golden). Design: docs/stage3-design.md
 #
-#   ./golden.sh <cvm-l2|cvm> [base_image: latest|img-xxxxxxxx] [keep_on_fail: 0|1]
+#   ./golden.sh <cvm-l2|cvm|tke> [base_image: latest|img-xxxxxxxx] [keep_on_fail: 0|1]
 #
 # Flow: RunInstances (temp CVM from the base image; Tencent Cloud Monitor installed by
 # Tencent at launch and baked in; Cloud Security/CWP not installed, pending decision) -> wait for TAT agent and
@@ -23,7 +23,7 @@ export HOME=${HOME:-/root}
 export PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:$PATH
 DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-VARIANT=${1:?usage: $0 <cvm-l2|cvm> [latest|img-xxxxxxxx] [keep_on_fail 0|1]}
+VARIANT=${1:?usage: $0 <cvm-l2|cvm|tke> [latest|img-xxxxxxxx] [keep_on_fail 0|1]}
 BASE=${2:-latest}
 KEEP=${3:-0}
 for v in REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET; do
@@ -37,12 +37,15 @@ TAGS_JSON=${TAGS_JSON:-[]}
 
 case $VARIANT in
   cvm-l2) BASE_PREFIX=rhel10-cvm-cis-l2-; CIS=cis-l2; GOLD_PREFIX=rhel10.2-cvm-cis-l2-golden
-          PROFILE=xccdf_org.ssgproject.content_profile_cis ;;
+          PROFILE=xccdf_org.ssgproject.content_profile_cis; DS=ssg-rhel10-ds.xml ;;
   cvm)    BASE_PREFIX=rhel10-cvm-cis-l1-; CIS=cis-l1; GOLD_PREFIX=rhel10.2-cvm-cis-l1-golden
-          PROFILE=xccdf_org.ssgproject.content_profile_cis_server_l1 ;;
-  *) echo "ERROR: variant must be cvm-l2 or cvm" >&2; exit 2 ;;
+          PROFILE=xccdf_org.ssgproject.content_profile_cis_server_l1; DS=ssg-rhel10-ds.xml ;;
+  # TKE worker nodes: RHEL 9.8, CIS L2 base. Pass base_image=<img-id> unless the base
+  # image name starts with rhel9-tke-cis-l2-.
+  tke)    BASE_PREFIX=rhel9-tke-cis-l2-; CIS=cis-l2; GOLD_PREFIX=rhel9.8-tke-cis-l2-golden
+          PROFILE=xccdf_org.ssgproject.content_profile_cis; DS=ssg-rhel9-ds.xml ;;
+  *) echo "ERROR: variant must be cvm-l2, cvm or tke" >&2; exit 2 ;;
 esac
-DS=ssg-rhel10-ds.xml
 ALLOWED_FILE=$DIR/stage3/allowed-failures-$VARIANT.txt
 [[ -f $ALLOWED_FILE ]] || { echo "ERROR: missing $ALLOWED_FILE" >&2; exit 2; }
 ALLOWED_B64=$(base64 -w0 "$ALLOWED_FILE")

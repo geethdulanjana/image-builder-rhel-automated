@@ -1,0 +1,15 @@
+# CIS L2 rules allowed to fail in the TKE (RHEL 9.8) golden image scan gate. One XCCDF rule
+# id per line; text after # is a comment. Any other failing rule stops the pipeline.
+# Starts with the same decisions as cvm-l2 (docs/PROGRESS.md exception register). A rule
+# listed here that passes (or does not exist in the RHEL 9 content) changes nothing.
+# Review after the first TKE build: keep only rules that really fail.
+#
+# E-08 / E-02 scanner limitations: rsyslog forwards to GSOC; journald cannot be disabled.
+xccdf_org.ssgproject.content_rule_ensure_journald_and_rsyslog_not_active_together   # E-08 scanner limitation
+xccdf_org.ssgproject.content_rule_service_systemd-journal-upload_enabled            # E-02 scanner limitation
+# E-09 passwordless sudo for cloud-user and the OS team admins (guarded in 45-cis-fixups.sh).
+xccdf_org.ssgproject.content_rule_sudo_remove_nopasswd                              # E-09 approved exception
+# E-05/E-06 auditd must not halt a node; logs rotate (42-auditd.sh).
+xccdf_org.ssgproject.content_rule_auditd_data_disk_full_action                      # E-05 approved exception
+xccdf_org.ssgproject.content_rule_auditd_data_retention_admin_space_left_action     # E-05 approved exception
+xccdf_org.ssgproject.content_rule_auditd_data_retention_max_log_file_action         # E-06 approved exception
