@@ -201,7 +201,8 @@ echo "== package or network processes"; ps -eo pid,etimes,args | grep -E 'dnf|yu
 [ "$rc" -ne 124 ] || { echo "ERROR: cloud-init did not finish in 10 min (see above)"; exit 1; }
 exit 0
 EOW
-tat_run 00-wait "$RDIR/.wait.sh" 1200 || die "cloud-init did not finish (see step-00-wait.log above; use keep_on_fail=1 to inspect the temp CVM)"rm -f "$RDIR/.wait.sh"
+tat_run 00-wait "$RDIR/.wait.sh" 1200 || die "cloud-init did not finish (see step-00-wait.log above; use keep_on_fail=1 to inspect the temp CVM)"
+rm -f "$RDIR/.wait.sh"
 
 # Image identity for 25-satellite-client.sh (/etc/golden-image-release).
 IDENT_ENV=$(printf 'export GOLD_NAME=%q BASE_ID=%q BASE_NAME=%q VARIANT=%q CIS=%q GIT_COMMIT=%q' \
