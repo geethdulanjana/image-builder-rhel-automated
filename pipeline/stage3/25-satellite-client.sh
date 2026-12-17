@@ -13,13 +13,13 @@
 #  - logs: /var/log/satellite-register.log (+ journal, forwarded by rsyslog to GSOC),
 #    /var/log/rhsm/rhsm.log (subscription-manager).
 # Environment (prepended by golden.sh): GOLD_NAME BASE_ID BASE_NAME VARIANT CIS GIT_COMMIT
-#   SATELLITE_DEFAULTS_B64  SATELLITE_CA_B64 (stage3/satellite-ca.crt: the Satellite CA certificate)
+#   SATELLITE_DEFAULTS_B64  SATELLITE_CA_B64 (Satellite CA certificate, from SSM via golden.sh)
 #  - HTTPS only (port 443): the Satellite allows 443 and 9090, not 80. The CA certificate
 #    is baked in, so the first connection is already verified (no trust-on-first-use).
 # Runs on the temp CVM as root via TAT. Idempotent.
 set -euo pipefail
 : "${SATELLITE_DEFAULTS_B64:?SATELLITE_DEFAULTS_B64 not set (golden.sh passes stage3/satellite-defaults.conf)}"
-: "${SATELLITE_CA_B64:?SATELLITE_CA_B64 not set (golden.sh passes stage3/satellite-ca.crt)}"
+: "${SATELLITE_CA_B64:?SATELLITE_CA_B64 not set (golden.sh reads it from SSM)}"
 
 echo "== image identity: /etc/golden-image-release"
 cat > /etc/golden-image-release <<EOF

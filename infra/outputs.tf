@@ -58,3 +58,8 @@ output "tat_golden_command_id" {
 output "cwp_key_secret_name" {
   value = tencentcloud_ssm_secret.cwp_install_key.secret_name
 }
+
+output "satellite_ca_secret_name" {
+  description = "SSM secret holding the Satellite CA certificate (PEM) for golden builds"
+  value       = tencentcloud_ssm_secret.satellite_ca_cert.secret_name
+}

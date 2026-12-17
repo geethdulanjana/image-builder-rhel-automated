@@ -40,13 +40,13 @@ resource "tencentcloud_tat_command" "run_pipeline" {
 # CreateImage, terminates the temp CVM. See docs/stage3-design.md.
 resource "tencentcloud_tat_command" "run_golden" {
   command_name       = "${local.name_prefix}-run-golden"
-  description        = "git pull, then build a golden image from a base image (variant=cvm-l2|cvm, base_image=latest|img-..., keep_on_fail=0|1)."
+  description        = "git pull, then build a golden image from a base image (variant=cvm-l2|cvm, base_image=latest|img-..., keep_on_fail=0|1, satellite_ca_version=SSM version of the Satellite CA)."
   command_type       = "SHELL"
   username           = "root"
   working_directory  = "/opt/image-pipeline"
   timeout            = 10800
   enable_parameter   = true
-  default_parameters = jsonencode({ variant = "cvm-l2", base_image = "latest", keep_on_fail = "0" })
+  default_parameters = jsonencode({ variant = "cvm-l2", base_image = "latest", keep_on_fail = "0", satellite_ca_version = "v1" })
   content            = <<-EOT
     #!/bin/bash
     set -euo pipefail
@@ -66,6 +66,8 @@ resource "tencentcloud_tat_command" "run_golden" {
     export SG_ID='${module.security_groups.security_group_ids["builder"]}'
     export KEY_ID='${module.ssh_keypair.key_id}'
     export COS_BUCKET='${module.cos_images.bucket_name}'
+    export SATELLITE_CA_SECRET='${tencentcloud_ssm_secret.satellite_ca_cert.secret_name}'
+    export SATELLITE_CA_VERSION='{{satellite_ca_version}}'
     export TAGS_JSON='${jsonencode([for k, v in local.common_tags : { Key = k, Value = v }])}'
     exec bash "$D/pipeline/golden.sh" "{{variant}}" "{{base_image}}" "{{keep_on_fail}}"
   EOT

@@ -62,12 +62,18 @@ if [[ " $SKIP_STEPS " != *" 25-satellite-client "* ]]; then
     [[ -n $v && $v != CHANGE_ME ]] || { echo "ERROR: set $k in $SAT_FILE (or add 25-satellite-client to SKIP_STEPS)" >&2; exit 2; }
   done
   SAT_DEFAULTS_B64=$(printf '%s\n' "$SAT_CLEAN" | base64 -w0)
-  # Satellite CA certificate (public; from the Satellite: /var/www/html/pub/katello-server-ca.crt)
-  SAT_CA=$DIR/stage3/satellite-ca.crt
-  [[ -f $SAT_CA ]] || { echo "ERROR: missing $SAT_CA (copy /var/www/html/pub/katello-server-ca.crt from the Satellite)" >&2; exit 2; }
-  openssl x509 -in "$SAT_CA" -noout >/dev/null 2>&1 || { echo "ERROR: $SAT_CA is not a PEM certificate" >&2; exit 2; }
-  openssl x509 -in "$SAT_CA" -noout -checkend 2592000 >/dev/null || { echo "ERROR: $SAT_CA expires within 30 days" >&2; exit 2; }
-  SAT_CA_B64=$(base64 -w0 "$SAT_CA")
+  # Satellite CA certificate from SSM (SATELLITE_CA_SECRET, version SATELLITE_CA_VERSION;
+  # value = PEM of /var/www/html/pub/katello-server-ca.crt on the Satellite).
+  : "${SATELLITE_CA_SECRET:?SATELLITE_CA_SECRET not set (exported by the run-golden TAT command)}"
+  SATELLITE_CA_VERSION=${SATELLITE_CA_VERSION:-v1}
+  [[ $SATELLITE_CA_VERSION =~ ^[A-Za-z0-9._-]+$ ]] || { echo "ERROR: invalid satellite_ca_version '$SATELLITE_CA_VERSION'" >&2; exit 2; }
+  SAT_CA_PEM=$(tccli ssm GetSecretValue --use-cvm-role --region "$REGION" --SecretName "$SATELLITE_CA_SECRET" \
+                 --VersionId "$SATELLITE_CA_VERSION" 2>/dev/null | jq -r '.SecretString // empty' | tr -d '\r' || true)
+  [[ -n $SAT_CA_PEM ]] || { echo "ERROR: no value in SSM secret $SATELLITE_CA_SECRET version $SATELLITE_CA_VERSION (add the Satellite CA PEM there)" >&2; exit 2; }
+  openssl x509 -noout >/dev/null 2>&1 <<<"$SAT_CA_PEM" || { echo "ERROR: SSM $SATELLITE_CA_SECRET/$SATELLITE_CA_VERSION is not a PEM certificate (include the BEGIN/END lines)" >&2; exit 2; }
+  openssl x509 -noout -checkend 2592000 >/dev/null <<<"$SAT_CA_PEM" || { echo "ERROR: Satellite CA in SSM expires within 30 days" >&2; exit 2; }
+  echo "Satellite CA from SSM $SATELLITE_CA_SECRET/$SATELLITE_CA_VERSION: $(openssl x509 -noout -subject -enddate -fingerprint -sha256 <<<"$SAT_CA_PEM" | tr '\n' ' ')"
+  SAT_CA_B64=$(printf '%s\n' "$SAT_CA_PEM" | base64 -w0)
 fi
 log() { echo "$(date -u +%T)  $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }

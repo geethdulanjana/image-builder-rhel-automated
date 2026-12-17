@@ -44,3 +44,18 @@ resource "tencentcloud_ssm_secret" "cwp_install_key" {
   recovery_window_in_days = 0
   tags                    = local.common_tags
 }
+
+# Red Hat Satellite CA certificate (PEM), baked into golden images so first-boot
+# registration verifies the Satellite over HTTPS. Public certificate, kept in SSM so the
+# build has one managed source. Terraform creates ONLY the container. Add the value by
+# hand (console: SSM > secret > add version, plain text = the whole PEM including the
+# BEGIN/END lines). Source on the Satellite: /var/www/html/pub/katello-server-ca.crt
+# A new Satellite CA = add a new version (v2, ...) and pass it as satellite_ca_version
+# to the run-golden TAT command.
+resource "tencentcloud_ssm_secret" "satellite_ca_cert" {
+  secret_name             = "${local.name_prefix}-satellite-ca-cert"
+  description             = "Red Hat Satellite CA certificate (PEM) for golden image registration. Value set manually."
+  is_enabled              = true
+  recovery_window_in_days = 0
+  tags                    = local.common_tags
+}
