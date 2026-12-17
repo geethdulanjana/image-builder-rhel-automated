@@ -22,3 +22,6 @@ consumer_export.zip
 # Local scan reports (contain host details)
 docs/*.html
 *.html.report
+# Vendor installer with embedded credentials (SOC security agent): never commit
+docs/secagent.txt
+*secagent*.txt
