@@ -13,7 +13,9 @@
 # Environment (exported by the TAT command from Terraform):
 #   REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET
 #   TAGS_JSON  JSON list of {"Key","Value"} (organisation tags)
-#   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_GB [80]; DISK_TYPE [CLOUD_BSSD]
+#   GIT_COMMIT pipeline commit; INSTANCE_TYPE [SA5.MEDIUM4]; DISK_TYPE [CLOUD_BSSD]
+#   DISK_GB [base image size]  temp CVM system disk; never smaller than the base image
+#     (Tencent refuses that), e.g. 80 GB for the RHEL 10 base, 86 GB for the TKE base.
 #   SKIP_STEPS ["10-disk"]  stage3 steps not run (space-separated names).
 #     10-disk: the 80 GiB base already has its layout (no growpart / LV resize).
 #     Add 25-satellite-client to skip Satellite registration.
@@ -30,7 +32,7 @@ for v in REGION ZONE VPC_ID SUBNET_ID SG_ID KEY_ID COS_BUCKET; do
   [[ -n ${!v:-} ]] || { echo "ERROR: $v is not set" >&2; exit 2; }
 done
 INSTANCE_TYPE=${INSTANCE_TYPE:-SA5.MEDIUM4}
-DISK_GB=${DISK_GB:-80}                 # must be >= the base image size (80 GiB)
+DISK_GB=${DISK_GB:-}                   # empty = base image size (set after the base lookup)
 SKIP_STEPS=${SKIP_STEPS-10-disk}
 DISK_TYPE=${DISK_TYPE:-CLOUD_BSSD}
 TAGS_JSON=${TAGS_JSON:-[]}
@@ -109,7 +111,16 @@ else
   BASE_ID=$BASE
 fi
 [[ $BASE_ID == img-* ]] || die "no NORMAL base image found for prefix $BASE_PREFIX"
-BASE_NAME=$(cvm DescribeImages --ImageIds "$(ids "$BASE_ID")" | jq -r '.ImageSet[0].ImageName // empty')
+BASE_INFO=$(cvm DescribeImages --ImageIds "$(ids "$BASE_ID")")
+BASE_NAME=$(jq -r '.ImageSet[0].ImageName // empty' <<<"$BASE_INFO")
+BASE_GB=$(jq -r '.ImageSet[0].ImageSize // 0' <<<"$BASE_INFO")
+[[ $BASE_GB =~ ^[0-9]+$ && $BASE_GB -gt 0 ]] || die "could not read the size of base image $BASE_ID"
+if [[ -z $DISK_GB ]]; then
+  DISK_GB=$BASE_GB
+elif (( DISK_GB < BASE_GB )); then
+  log "DISK_GB=$DISK_GB is smaller than the base image ($BASE_GB GB); using $BASE_GB"
+  DISK_GB=$BASE_GB
+fi
 if [[ $BASE_NAME != "$BASE_PREFIX"* ]]; then
   # Allowed only when the image id is given explicitly (e.g. a Tencent-provided base
   # built from our hardened image with disk-encryption support). The scan gate decides.
