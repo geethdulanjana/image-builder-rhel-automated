@@ -42,7 +42,6 @@ done
 echo "no authorized_keys left in /home or /root except the OS team admins: $(cat /etc/golden-admin-users 2>/dev/null | tr '\n' ' ')"
 
 echo "== Satellite / subscription state (instances register at first boot)"
-subscription-manager unregister >/dev/null 2>&1 || true
 subscription-manager clean >/dev/null 2>&1 || true
 rm -rf /etc/pki/consumer/* /etc/rhsm/facts/golden_image.facts
 rm -f /etc/sysconfig/satellite /etc/golden-satellite.conf /var/lib/satellite-register.done
