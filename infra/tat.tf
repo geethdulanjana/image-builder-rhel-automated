@@ -40,7 +40,7 @@ resource "tencentcloud_tat_command" "run_pipeline" {
 # CreateImage, terminates the temp CVM. See docs/stage3-design.md.
 resource "tencentcloud_tat_command" "run_golden" {
   command_name       = "${local.name_prefix}-run-golden"
-  description        = "git pull, then build a golden image from a base image (variant=cvm-l2|cvm, base_image=latest|img-..., keep_on_fail=0|1, satellite_ca_version=SSM version of the Satellite CA)."
+  description        = "Build a golden image. Params: variant, base_image (latest|img-...), keep_on_fail (0|1), satellite_ca_version (SSM)."
   command_type       = "SHELL"
   username           = "root"
   working_directory  = "/opt/image-pipeline"
